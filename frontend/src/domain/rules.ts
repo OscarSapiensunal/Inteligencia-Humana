@@ -1,9 +1,8 @@
 /**
- * Reglas de negocio puras (sin React, sin red). Se pueden probar de forma
- * aislada y el backend debe aplicar las mismas: el front valida para dar
- * feedback inmediato, Django valida para garantizar.
+ * Reglas de negocio puras (sin React ni red). El front las usa para avisar
+ * antes de enviar; backend/tutoring/services.py aplica las mismas y es el que decide.
  */
-import type { Account, ISODateTime, Post, PostType, Modality, COP } from './types';
+import type { Account, AvailabilitySlot, ISODateTime, Post, PostType, Modality, COP } from './types';
 
 export const INSTITUTIONAL_DOMAIN = '@unal.edu.co';
 
@@ -63,6 +62,25 @@ export function validatePostDraft(d: PostDraft, now: Date = new Date()): DraftEr
   return errors;
 }
 
+/** Solicitud directa: siempre es para una persona y no lleva tipo. */
+export type DirectRequestDraft = Omit<PostDraft, 'type' | 'capacity'>;
+
+/** HU-08: la sesión pedida debe caber completa en una franja del tutor. */
+export function fitsAvailability(slots: AvailabilitySlot[], startsAt: Date, endsAt: Date): boolean {
+  return slots.some((s) => new Date(s.startsAt) <= startsAt && endsAt <= new Date(s.endsAt));
+}
+
+export function validateDirectRequest(
+  d: DirectRequestDraft, slots: AvailabilitySlot[], now: Date = new Date(),
+): DraftErrors {
+  const errors = validatePostDraft({ ...d, type: 'REQUEST', capacity: 1 }, now);
+  if (!errors.date && !errors.endTime && d.date && d.startTime && d.endTime
+      && !fitsAvailability(slots, toDate(d.date, d.startTime), toDate(d.date, d.endTime))) {
+    errors.startTime = 'Elige un horario dentro de una de las franjas disponibles del tutor.';
+  }
+  return errors;
+}
+
 export function toDate(date: string, time: string): Date {
   return new Date(`${date}T${time}:00`);
 }
@@ -71,7 +89,7 @@ export function toDate(date: string, time: string): Date {
 export function canRespond(account: Account | null, post: Post): { ok: boolean; reason?: string } {
   if (!account) return { ok: false, reason: 'Ingresa con tu cuenta institucional para responder.' };
   if (post.authorId === account.id) return { ok: false, reason: 'Es tu publicación.' };
-  if (post.status !== 'OPEN') return { ok: false, reason: 'Esta publicación ya no recibe respuestas.' };
+  if (post.status !== 'OPEN' || post.targetTutorId) return { ok: false, reason: 'Esta publicación ya no recibe respuestas.' };
   if (post.type === 'REQUEST' && !account.tutorProfile?.active) {
     return { ok: false, reason: 'Activa tu perfil de tutor para postularte a solicitudes.' };
   }

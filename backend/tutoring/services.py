@@ -1,0 +1,205 @@
+"""Reglas de negocio de las tutorías (capa de servicios).
+
+Las vistas solo traducen HTTP y llaman a estas funciones; aquí no hay nada de HTTP.
+Las reglas BR-xx vienen del Workshop 2 y son las mismas que valida el front en
+frontend/src/domain/rules.ts (el front avisa rápido, el backend garantiza).
+"""
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import status
+
+from accounts.models import Account
+from config.errors import DomainError
+
+from .models import Post, PostResponse, SessionParticipant, TutoringSession
+
+MAX_OFFER_CAPACITY = 30
+
+
+def expire_old_posts() -> None:
+    Post.objects.filter(status=Post.Status.OPEN, starts_at__lt=timezone.now()).update(status=Post.Status.EXPIRED)
+
+
+def validate_post(data: dict) -> None:
+    """BR-03 (datos completos), BR-04 (lugar si es presencial), BR-05 (precio total entero)."""
+    if data['ends_at'] <= data['starts_at']:
+        raise DomainError('INVALID', 'La hora de fin debe ser posterior a la de inicio.')
+    if data['starts_at'] <= timezone.now():
+        raise DomainError('INVALID', 'La sesión debe ser en el futuro.')
+    if data['modality'] == Post.Modality.IN_PERSON and not data.get('place', '').strip():
+        raise DomainError('INVALID', 'Si es presencial, indica el lugar (edificio, salón o sitio).')
+    if data['type'] == Post.Type.REQUEST and data.get('capacity', 1) != 1:
+        raise DomainError('INVALID', 'Una solicitud es para una persona.')
+    if data['type'] == Post.Type.OFFER and not 1 <= data.get('capacity', 1) <= MAX_OFFER_CAPACITY:
+        raise DomainError('INVALID', f'El cupo va de 1 a {MAX_OFFER_CAPACITY} personas.')
+
+
+def create_post(author: Account, data: dict) -> Post:
+    validate_post(data)
+    if data['type'] == Post.Type.OFFER and not author.is_active_tutor:
+        raise DomainError('NOT_TUTOR', 'Activa tu perfil de tutor para publicar ofertas.')
+    if data['modality'] == Post.Modality.VIRTUAL:
+        data['place'] = ''
+    return Post.objects.create(author=author, **data)
+
+
+def create_direct_request(author: Account, tutor: Account, data: dict) -> Post:
+    """HU-08: pedirle la tutoría a un tutor concreto, dentro de su disponibilidad."""
+    data = {**data, 'type': Post.Type.REQUEST, 'capacity': 1}
+    validate_post(data)
+    if tutor.pk == author.pk:
+        raise DomainError('OWN_PROFILE', 'No puedes pedirte una tutoría a ti mismo.')
+    profile = tutor.tutor_profile
+    if not profile.subjects.filter(pk=data['subject'].pk).exists():
+        raise DomainError('SUBJECT', f'{tutor.full_name} no enseña esa materia.')
+    fits = profile.availability.filter(starts_at__lte=data['starts_at'], ends_at__gte=data['ends_at']).exists()
+    if not fits:
+        raise DomainError('OUT_OF_AVAILABILITY', 'El horario debe estar dentro de una franja disponible del tutor.')
+    assert_free(author, data['starts_at'], data['ends_at'], 'Tú')
+    if data['modality'] == Post.Modality.VIRTUAL:
+        data['place'] = ''
+    return Post.objects.create(author=author, target_tutor=tutor, **data)
+
+
+def assert_free(account: Account, starts_at, ends_at, who: str, exclude_post: Post | None = None) -> None:
+    """BR-10: nadie puede tener dos tutorías programadas que se crucen."""
+    busy = SessionParticipant.objects.filter(
+        account=account,
+        session__status=TutoringSession.Status.SCHEDULED,
+        session__post__starts_at__lt=ends_at,
+        session__post__ends_at__gt=starts_at,
+    )
+    if exclude_post is not None:
+        busy = busy.exclude(session__post=exclude_post)
+    if busy.exists():
+        raise DomainError('SCHEDULE_CONFLICT',
+                          f'{who} ya tiene una tutoría programada que se cruza con este horario.',
+                          status.HTTP_409_CONFLICT)
+
+
+def _scheduled_session(post: Post) -> TutoringSession:
+    session = post.sessions.filter(status=TutoringSession.Status.SCHEDULED).first()
+    if session is None:
+        session = TutoringSession.objects.create(
+            post=post, place_or_link=post.place if post.modality == Post.Modality.IN_PERSON else '')
+    return session
+
+
+def _first_name(account: Account) -> str:
+    return account.full_name.split()[0] if account.full_name else account.email
+
+
+@transaction.atomic
+def respond(actor: Account, post_id: int, message: str) -> PostResponse:
+    """Postularse a una solicitud abierta o tomar un cupo de una oferta."""
+    post = Post.objects.select_for_update().get(pk=post_id)
+    if post.author_id == actor.pk:
+        raise DomainError('OWN_POST', 'Es tu publicación.')  # BR-08
+    if post.status != Post.Status.OPEN or post.target_tutor_id:
+        raise DomainError('CLOSED', 'Esta publicación ya no recibe respuestas.')
+    if post.type == Post.Type.REQUEST and not actor.is_active_tutor:
+        raise DomainError('NOT_TUTOR', 'Activa tu perfil de tutor para postularte a solicitudes.')  # BR-06
+    if post.type == Post.Type.REQUEST and len(message.strip()) < 20:
+        raise DomainError('INVALID', 'Cuenta en al menos 20 caracteres por qué puedes ayudar.')
+    if post.responses.filter(responder=actor).exclude(status=PostResponse.Status.WITHDRAWN).exists():
+        raise DomainError('DUPLICATE', 'Ya respondiste a esta publicación.')
+    assert_free(actor, post.starts_at, post.ends_at, 'Tú')
+
+    if post.type == Post.Type.REQUEST:
+        # BR-07: postularse es aceptar las condiciones publicadas; queda pendiente.
+        return PostResponse.objects.create(post=post, responder=actor, message=message.strip())
+
+    # Oferta: la inscripción se confirma al instante mientras haya cupo.
+    response = PostResponse.objects.create(post=post, responder=actor, message=message.strip(),
+                                           status=PostResponse.Status.ACCEPTED, responded_at=timezone.now())
+    session = _scheduled_session(post)
+    SessionParticipant.objects.get_or_create(session=session, account=post.author,
+                                             defaults={'role': SessionParticipant.Role.TUTOR})
+    SessionParticipant.objects.create(session=session, account=actor, role=SessionParticipant.Role.LEARNER)
+    learners = session.participants.filter(role=SessionParticipant.Role.LEARNER).count()
+    if learners >= post.capacity:
+        post.status = Post.Status.FULL
+        post.save(update_fields=['status'])
+    return response
+
+
+@transaction.atomic
+def accept(actor: Account, response_id: int) -> TutoringSession:
+    """BR-09 y BR-10: el autor elige una postulación; las demás quedan descartadas."""
+    response = PostResponse.objects.select_related('responder').select_for_update().get(pk=response_id)
+    post = Post.objects.select_for_update().get(pk=response.post_id)
+    if post.author_id != actor.pk:
+        raise DomainError('FORBIDDEN', 'Solo quien publicó puede elegir.', status.HTTP_403_FORBIDDEN)
+    if post.status != Post.Status.OPEN or response.status != PostResponse.Status.PENDING:
+        raise DomainError('STATE', 'Esta postulación ya no se puede aceptar.')
+    assert_free(actor, post.starts_at, post.ends_at, 'Tú', exclude_post=post)
+    assert_free(response.responder, post.starts_at, post.ends_at, _first_name(response.responder), exclude_post=post)
+
+    now = timezone.now()
+    post.responses.filter(status=PostResponse.Status.PENDING).exclude(pk=response.pk).update(
+        status=PostResponse.Status.REJECTED, responded_at=now)
+    response.status = PostResponse.Status.ACCEPTED
+    response.responded_at = now
+    response.save(update_fields=['status', 'responded_at'])
+    return _schedule_pair(post, tutor=response.responder, learner=actor)
+
+
+@transaction.atomic
+def answer_direct_request(tutor: Account, post_id: int, accepted: bool) -> None:
+    """HU-10: el tutor acepta o rechaza una solicitud que le hicieron directamente."""
+    post = Post.objects.select_for_update().get(pk=post_id)
+    if post.target_tutor_id != tutor.pk:
+        raise DomainError('FORBIDDEN', 'Esta solicitud no es para ti.', status.HTTP_403_FORBIDDEN)
+    if post.status != Post.Status.OPEN:
+        raise DomainError('STATE', 'Esta solicitud ya fue respondida o venció.')
+    now = timezone.now()
+    if not accepted:
+        PostResponse.objects.create(post=post, responder=tutor, status=PostResponse.Status.REJECTED, responded_at=now)
+        post.status = Post.Status.DECLINED
+        post.save(update_fields=['status'])
+        return
+    assert_free(tutor, post.starts_at, post.ends_at, 'Tú')
+    assert_free(post.author, post.starts_at, post.ends_at, _first_name(post.author))
+    PostResponse.objects.create(post=post, responder=tutor, status=PostResponse.Status.ACCEPTED, responded_at=now)
+    _schedule_pair(post, tutor=tutor, learner=post.author)
+
+
+def _schedule_pair(post: Post, *, tutor: Account, learner: Account) -> TutoringSession:
+    session = _scheduled_session(post)
+    session.participants.all().delete()
+    SessionParticipant.objects.bulk_create([
+        SessionParticipant(session=session, account=tutor, role=SessionParticipant.Role.TUTOR),
+        SessionParticipant(session=session, account=learner, role=SessionParticipant.Role.LEARNER),
+    ])
+    post.status = Post.Status.FULL
+    post.save(update_fields=['status'])
+    return session
+
+
+def withdraw(actor: Account, response_id: int) -> None:
+    response = PostResponse.objects.get(pk=response_id)
+    if response.responder_id != actor.pk:
+        raise DomainError('FORBIDDEN', 'No puedes retirar esta postulación.', status.HTTP_403_FORBIDDEN)
+    if response.status != PostResponse.Status.PENDING:
+        raise DomainError('STATE', 'Solo puedes retirar postulaciones pendientes.')
+    response.status = PostResponse.Status.WITHDRAWN
+    response.save(update_fields=['status'])
+
+
+@transaction.atomic
+def cancel_post(actor: Account, post_id: int) -> None:
+    post = Post.objects.select_for_update().get(pk=post_id)
+    if post.author_id != actor.pk:
+        raise DomainError('FORBIDDEN', 'Solo quien publicó puede retirarla.', status.HTTP_403_FORBIDDEN)
+    post.status = Post.Status.CANCELLED
+    post.save(update_fields=['status'])
+    post.sessions.update(status=TutoringSession.Status.CANCELLED)
+
+
+def cancel_session(actor: Account, session_id: int) -> None:
+    """HU-13 (Release 2, ya disponible): cancelar libera el horario de todos."""
+    session = TutoringSession.objects.get(pk=session_id)
+    if not session.participants.filter(account=actor).exists():
+        raise DomainError('FORBIDDEN', 'No participas en esta tutoría.', status.HTTP_403_FORBIDDEN)
+    session.status = TutoringSession.Status.CANCELLED
+    session.save(update_fields=['status'])

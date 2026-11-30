@@ -1,15 +1,21 @@
 /**
- * Implementación HTTP de los puertos. Los endpoints siguen el diagrama de
- * arquitectura del Canva (/api/accounts, /api/requests, /api/applications,
- * /api/sessions) unificando solicitudes y ofertas en /posts, como en el
- * modelo relacional. Es el contrato propuesto para el equipo de backend.
+ * Adaptador HTTP de los puertos contra la API de Django (rutas en backend/accounts, catalog y tutoring: urls.py).
  */
-import type { Account, PostResponseView, PostView, PublicAccount, SessionView, TutorProfile } from '@/domain/types';
+import type { Account, PostResponseView, PostView, PublicAccount, SessionView, TutorCard, TutorProfile } from '@/domain/types';
 import type { DataRepositories, SignInResult } from '@/domain/ports';
-import { toDate } from '@/domain/rules';
+import { toDate, type DirectRequestDraft } from '@/domain/rules';
 import { createHttpClient, tokens } from './httpClient';
 
-export function createHttpRepositories(baseUrl: string): DataRepositories {
+type SignInResponse =
+  | { access: string; refresh: string }
+  | { signUpRequired: true; signUpToken: string; fullName: string; institutionalEmail: string };
+
+const schedule = (d: Pick<DirectRequestDraft, 'date' | 'startTime' | 'endTime'>) => ({
+  startsAt: toDate(d.date, d.startTime).toISOString(),
+  endsAt: toDate(d.date, d.endTime).toISOString(),
+});
+
+export function createHttpRepositories(baseUrl: string, options: { emailLogin?: boolean } = {}): DataRepositories {
   const http = createHttpClient(baseUrl);
   const qs = (o: object) => {
     const p = new URLSearchParams();
@@ -18,24 +24,22 @@ export function createHttpRepositories(baseUrl: string): DataRepositories {
     return s ? `?${s}` : '';
   };
 
+  /** El backend responde tokens si la cuenta existe, o pide completar el registro. */
+  const toSignInResult = async (r: SignInResponse): Promise<SignInResult> => {
+    if ('signUpRequired' in r) {
+      return { status: 'needs-sign-up', signUpToken: r.signUpToken, fullName: r.fullName, institutionalEmail: r.institutionalEmail };
+    }
+    tokens.set(r.access, r.refresh);
+    return { status: 'signed-in', account: await http.get<Account>('/accounts/me/') };
+  };
+
   return {
     auth: {
       currentAccount: async () => (tokens.access ? http.get<Account>('/accounts/me/').catch(() => null) : null),
-      /**
-       * POST /auth/google/ { credential } — el backend verifica el ID token con google-auth,
-       * exige hd == "unal.edu.co" y responde tokens JWT, o pide completar el registro.
-       */
-      signInWithGoogle: async (credential): Promise<SignInResult> => {
-        const r = await http.post<
-          | { access: string; refresh: string }
-          | { signUpRequired: true; signUpToken: string; fullName: string; institutionalEmail: string }
-        >('/auth/google/', { credential });
-        if ('signUpRequired' in r) {
-          return { status: 'needs-sign-up', signUpToken: r.signUpToken, fullName: r.fullName, institutionalEmail: r.institutionalEmail };
-        }
-        tokens.set(r.access, r.refresh);
-        return { status: 'signed-in', account: await http.get<Account>('/accounts/me/') };
-      },
+      signInWithGoogle: async (credential) => toSignInResult(await http.post<SignInResponse>('/auth/google/', { credential })),
+      ...(options.emailLogin
+        ? { emailSignIn: async (email: string) => toSignInResult(await http.post<SignInResponse>('/auth/email/', { email })) }
+        : {}),
       completeSignUp: async (input) => {
         const t = await http.post<{ access: string; refresh: string }>('/accounts/register/', input);
         tokens.set(t.access, t.refresh);
@@ -52,9 +56,7 @@ export function createHttpRepositories(baseUrl: string): DataRepositories {
       get: (id) => http.get<PostView>(`/posts/${id}/`),
       create: (_authorId, d) => http.post<PostView>('/posts/', {
         type: d.type, subjectId: d.subjectId, title: d.title, description: d.description,
-        modality: d.modality, place: d.place, price: d.price, capacity: d.capacity,
-        startsAt: toDate(d.date, d.startTime).toISOString(),
-        endsAt: toDate(d.date, d.endTime).toISOString(),
+        modality: d.modality, place: d.place, price: d.price, capacity: d.capacity, ...schedule(d),
       }),
       cancel: (_a, id) => http.post(`/posts/${id}/cancel/`),
       responses: (_a, id) => http.get<PostResponseView[]>(`/posts/${id}/responses/`),
@@ -62,6 +64,12 @@ export function createHttpRepositories(baseUrl: string): DataRepositories {
       withdraw: (_a, rid) => http.post(`/responses/${rid}/withdraw/`),
       accept: (_a, rid) => http.post(`/responses/${rid}/accept/`),
       myResponses: () => http.get('/responses/mine/'),
+      requestTutor: (_a, tutorId, d) => http.post<PostView>(`/tutors/${tutorId}/requests/`, {
+        subjectId: d.subjectId, title: d.title, description: d.description,
+        modality: d.modality, place: d.place, price: d.price, ...schedule(d),
+      }),
+      incoming: () => http.get<PostView[]>('/requests/incoming/'),
+      answer: (_t, postId, accept) => http.post(`/posts/${postId}/answer/`, { accept }),
     },
     sessions: {
       mine: () => http.get<SessionView[]>('/sessions/mine/'),
@@ -69,6 +77,7 @@ export function createHttpRepositories(baseUrl: string): DataRepositories {
     },
     profiles: {
       publicAccount: (id) => http.get<PublicAccount & { tutorProfile?: TutorProfile }>(`/accounts/${id}/`),
+      searchTutors: (f = {}) => http.get<TutorCard[]>(`/tutors/${qs(f)}`),
       saveTutorProfile: (_a, profile) => http.put<Account>('/accounts/me/tutor-profile/', profile),
       setActiveRole: (_a, role) => http.patch<Account>('/accounts/me/', { activeRole: role }),
     },

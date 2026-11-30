@@ -1,13 +1,13 @@
 /**
- * Puertos (interfaces) que la UI usa. La implementación concreta
- * (mock en memoria o HTTP contra Django) se inyecta en infrastructure/container.ts.
- * La UI nunca importa fetch ni localStorage directamente.
+ * Puertos: lo que la interfaz necesita, sin decir cómo se obtiene.
+ * Hay dos adaptadores (mock en memoria y HTTP contra Django) y el
+ * contenedor (infrastructure/container.ts) elige uno.
  */
 import type {
   Account, Category, ID, PostFilters, PostResponseView, PostView,
-  SessionView, Subject, TutorProfile, PublicAccount,
+  SessionView, Subject, TutorCard, TutorFilters, TutorProfile, PublicAccount,
 } from './types';
-import type { PostDraft } from './rules';
+import type { DirectRequestDraft, PostDraft } from './rules';
 import type { CalendarEvent } from './calendar';
 
 /**
@@ -31,6 +31,8 @@ export interface AuthRepository {
   currentAccount(): Promise<Account | null>;
   signInWithGoogle(credential: string): Promise<SignInResult>;
   completeSignUp(input: SignUpInput): Promise<Account>;
+  /** Ingreso escribiendo el correo, sin Google. Solo en desarrollo. */
+  emailSignIn?(email: string): Promise<SignInResult>;
   /** Solo existe con los datos de ejemplo. */
   demoSignIn?(): Promise<Account>;
   logout(): Promise<void>;
@@ -75,6 +77,12 @@ export interface PostRepository {
   /** Acepta una postulación: crea/actualiza la tutoría y verifica cruces (BR-09, BR-10). */
   accept(actorId: ID, responseId: ID): Promise<void>;
   myResponses(actorId: ID): Promise<(PostResponseView & { post: PostView })[]>;
+  /** Solicitud directa a un tutor, dentro de su disponibilidad (HU-08). */
+  requestTutor(authorId: ID, tutorId: ID, draft: DirectRequestDraft): Promise<PostView>;
+  /** Solicitudes directas que esperan mi respuesta como tutor (HU-09). */
+  incoming(tutorId: ID): Promise<PostView[]>;
+  /** El tutor acepta (se agenda, BR-10) o rechaza una solicitud directa (HU-10). */
+  answer(tutorId: ID, postId: ID, accept: boolean): Promise<void>;
 }
 
 export interface SessionRepository {
@@ -84,6 +92,7 @@ export interface SessionRepository {
 
 export interface ProfileRepository {
   publicAccount(id: ID): Promise<PublicAccount & { tutorProfile?: TutorProfile }>;
+  searchTutors(filters?: TutorFilters): Promise<TutorCard[]>;
   saveTutorProfile(accountId: ID, profile: Pick<TutorProfile, 'bio' | 'subjectIds' | 'availability' | 'active'>): Promise<Account>;
   setActiveRole(accountId: ID, role: Account['activeRole']): Promise<Account>;
 }

@@ -1,0 +1,84 @@
+"""Ingreso y registro.
+
+Flujo (igual para Google y para el ingreso por correo de desarrollo):
+1. Llega un correo verificado.
+2. Si ya existe la cuenta, se entregan los tokens JWT.
+3. Si no, se devuelve un `sign_up_token` firmado (válido 30 min) para que la
+   persona acepte el tratamiento de datos y complete su perfil en /accounts/register/.
+"""
+from django.conf import settings
+from django.core import signing
+from django.db import transaction
+from django.utils import timezone
+from rest_framework import status
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from config.errors import DomainError
+
+from .models import Account
+
+SIGN_UP_SALT = 'ih.sign-up'
+SIGN_UP_MAX_AGE = 30 * 60
+
+
+def tokens_for(account: Account) -> dict:
+    refresh = RefreshToken.for_user(account)
+    return {'access': str(refresh.access_token), 'refresh': str(refresh)}
+
+
+def assert_institutional(email: str) -> str:
+    email = email.strip().lower()
+    local, _, domain = email.partition('@')
+    if not local or domain != settings.INSTITUTIONAL_DOMAIN:
+        raise DomainError('EMAIL_DOMAIN', f'{email} no es una cuenta de la Nacional. Usa tu correo @unal.edu.co.')
+    return email
+
+
+def start_sign_in(email: str, full_name: str = '') -> dict:
+    email = assert_institutional(email)
+    account = Account.objects.filter(email=email).first()
+    if account:
+        if not account.is_active:
+            raise DomainError('INACTIVE', 'Tu cuenta está desactivada. Escribe a la administración.', status.HTTP_403_FORBIDDEN)
+        return tokens_for(account)
+    token = signing.dumps({'email': email, 'name': full_name}, salt=SIGN_UP_SALT)
+    return {'sign_up_required': True, 'sign_up_token': token, 'full_name': full_name, 'institutional_email': email}
+
+
+@transaction.atomic
+def complete_sign_up(*, sign_up_token: str, full_name: str, faculty: str | None,
+                     interest_categories, consent: bool) -> Account:
+    try:
+        data = signing.loads(sign_up_token, salt=SIGN_UP_SALT, max_age=SIGN_UP_MAX_AGE)
+    except signing.BadSignature:
+        raise DomainError('SIGN_UP_EXPIRED', 'Vuelve a ingresar para crear tu cuenta.')
+    if not consent:
+        raise DomainError('CONSENT', 'Necesitamos tu autorización de tratamiento de datos para crear la cuenta.')
+    if Account.objects.filter(email=data['email']).exists():
+        raise DomainError('EMAIL_TAKEN', 'Ya existe una cuenta con ese correo. Ingresa de nuevo.', status.HTTP_409_CONFLICT)
+
+    account = Account(
+        username=data['email'], email=data['email'], full_name=full_name.strip(),
+        faculty=faculty or '', data_consent_at=timezone.now(),
+    )
+    account.set_unusable_password()
+    account.save()
+    account.interest_categories.set(interest_categories or [])
+    return account
+
+
+def verify_google_credential(credential: str) -> tuple[str, str]:
+    """Verifica la firma del ID token con las llaves públicas de Google."""
+    if not settings.GOOGLE_CLIENT_ID:
+        raise DomainError('GOOGLE_DISABLED', 'El ingreso con Google no está configurado en el servidor.',
+                          status.HTTP_503_SERVICE_UNAVAILABLE)
+    from google.auth.transport import requests as google_requests
+    from google.oauth2 import id_token
+
+    try:
+        claims = id_token.verify_oauth2_token(credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID)
+    except ValueError:
+        raise DomainError('BAD_TOKEN', 'Google no devolvió una sesión válida. Intenta de nuevo.')
+    if claims.get('hd') != settings.INSTITUTIONAL_DOMAIN or not claims.get('email_verified'):
+        raise DomainError('EMAIL_DOMAIN', 'Ingresa con tu correo @unal.edu.co.')
+    return claims['email'], claims.get('name', '')

@@ -1,6 +1,7 @@
 import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
 import { useSession } from '@/application/SessionContext';
 import { useRepositories } from '@/application/RepositoriesContext';
+import { usePendingCount } from '@/application/usePendingCount';
 import { ButtonLink, Segmented } from '@/ui/components/controls';
 import { firstName } from '@/ui/lib/format';
 import type { ActiveRole } from '@/domain/types';
@@ -10,6 +11,7 @@ export function AppLayout() {
   const { account, logout, setAccount } = useSession();
   const { profiles } = useRepositories();
   const navigate = useNavigate();
+  const pending = usePendingCount();
 
   const switchRole = async (role: ActiveRole) => {
     if (!account || role === account.activeRole) return;
@@ -25,7 +27,7 @@ export function AppLayout() {
           <Link to="/" className={s.brand} aria-label="Inteligencia Humana, inicio">
             <svg viewBox="0 0 32 32" width="28" height="28" aria-hidden="true">
               <rect x="5" y="3" width="22" height="26" fill="#fff" stroke="currentColor" strokeWidth="2" />
-              <circle cx="16" cy="6" r="2.6" fill="var(--pen)" />
+              <circle cx="16" cy="6" r="2.6" fill="var(--highlight)" />
               <path d="M9 13h14M9 17h10" stroke="currentColor" strokeWidth="2" />
               <path d="M9 23v6M13 23v6M17 23v6M21 23v6" stroke="currentColor" strokeWidth="1.5" strokeDasharray="1.5 1.5" />
             </svg>
@@ -34,7 +36,17 @@ export function AppLayout() {
 
           <nav className={s.nav} aria-label="Principal">
             <NavLink to="/cartelera">Cartelera</NavLink>
-            {account ? <NavLink to="/mis-tutorias">Mis tutorías</NavLink> : null}
+            <NavLink to="/tutores">Tutores</NavLink>
+            {account ? (
+              <NavLink to="/mis-tutorias">
+                Mis tutorías
+                {pending ? (
+                  <span className={s.badge}>
+                    {pending}<span className="visually-hidden"> {pending === 1 ? 'pendiente' : 'pendientes'}</span>
+                  </span>
+                ) : null}
+              </NavLink>
+            ) : null}
             {account ? <NavLink to="/perfil">Perfil</NavLink> : null}
           </nav>
 
@@ -53,9 +65,7 @@ export function AppLayout() {
                 </button>
               </>
             ) : (
-              <>
-                <ButtonLink to="/ingresar" tone="primary" size="small">Ingresar</ButtonLink>
-              </>
+              <ButtonLink to="/ingresar" tone="primary" size="small">Ingresar</ButtonLink>
             )}
           </div>
         </div>

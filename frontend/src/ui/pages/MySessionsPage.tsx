@@ -7,11 +7,11 @@ import type { PostStatus, ResponseStatus, SessionView } from '@/domain/types';
 import { sessionToEvent } from '@/domain/calendar';
 import { CalendarActions, appUrl } from '@/ui/components/CalendarActions';
 import { Button, ButtonLink, Notice } from '@/ui/components/controls';
-import { firstName, formatCOP, formatRange, modalityLabel, postTypeLabel } from '@/ui/lib/format';
+import { firstName, formatCOP, formatDay, formatRange, modalityLabel, postTypeLabel } from '@/ui/lib/format';
 import s from './MySessionsPage.module.css';
 
 const POST_STATUS: Record<PostStatus, string> = {
-  OPEN: 'Abierta', FULL: 'Agendada', CANCELLED: 'Retirada', EXPIRED: 'Vencida',
+  OPEN: 'Abierta', FULL: 'Agendada', CANCELLED: 'Retirada', EXPIRED: 'Vencida', DECLINED: 'Rechazada por el tutor',
 };
 const RESPONSE_STATUS: Record<ResponseStatus, string> = {
   PENDING: 'Esperando respuesta', ACCEPTED: 'Confirmada', REJECTED: 'No elegida', WITHDRAWN: 'Retirada',
@@ -24,10 +24,17 @@ export function MySessionsPage() {
   const agenda = useAsync(() => sessions.mine(id), [sessions, id]);
   const myPosts = useAsync(() => posts.list({ authorId: id }), [posts, id]);
   const myResponses = useAsync(() => posts.myResponses(id), [posts, id]);
+  const incoming = useAsync(() => posts.incoming(id), [posts, id]);
+  const answer = useAction(posts.answer);
+
+  const respond = async (postId: string, accept: boolean) => {
+    if ((await answer.run(id, postId, accept)).ok) { incoming.reload(); agenda.reload(); }
+  };
 
   const upcoming = agenda.data?.filter((x) => x.status === 'SCHEDULED') ?? [];
   const past = agenda.data?.filter((x) => x.status !== 'SCHEDULED') ?? [];
-  const pendingChoices = myPosts.data?.filter((p) => p.type === 'REQUEST' && p.status === 'OPEN' && p.responseCount > 0) ?? [];
+  const pendingChoices = myPosts.data?.filter((p) =>
+    p.type === 'REQUEST' && !p.targetTutorId && p.status === 'OPEN' && p.responseCount > 0) ?? [];
 
   return (
     <div className={`container ${s.page}`}>
@@ -39,6 +46,30 @@ export function MySessionsPage() {
             ? <>Tienes postulaciones esperando en <Link to={`/publicaciones/${pendingChoices[0]!.id}`}>{pendingChoices[0]!.title}</Link>. Elige a un tutor para agendar.</>
             : <>Tienes postulaciones esperando en {pendingChoices.length} solicitudes. Elige un tutor en cada una para agendar.</>}
         </Notice>
+      ) : null}
+
+      {incoming.data?.length ? (
+        <section className={s.section} aria-labelledby="recibidas">
+          <h2 id="recibidas" className={s.h2}>Solicitudes para ti</h2>
+          {answer.error ? <Notice tone="error">{answer.error}</Notice> : null}
+          <ul className={s.incoming}>
+            {incoming.data.map((p) => (
+              <li key={p.id} className={s.request}>
+                <div>
+                  <p className={s.itemTitle}><Link to={`/publicaciones/${p.id}`}>{p.title}</Link></p>
+                  <p className={s.meta}>
+                    {[p.author.fullName, p.subject.name, `${formatDay(p.startsAt)}, ${formatRange(p.startsAt, p.endsAt)}`,
+                      p.modality === 'IN_PERSON' ? p.place : modalityLabel.VIRTUAL, formatCOP(p.price)].join(' · ')}
+                  </p>
+                </div>
+                <div className={s.row}>
+                  <Button tone="primary" size="small" disabled={answer.pending} onClick={() => respond(p.id, true)}>Aceptar</Button>
+                  <Button tone="ghost" size="small" disabled={answer.pending} onClick={() => respond(p.id, false)}>Rechazar</Button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
       ) : null}
 
       <section className={s.section} aria-labelledby="agenda">
@@ -68,8 +99,10 @@ export function MySessionsPage() {
                   <Link to={`/publicaciones/${p.id}`} className={s.item}>
                     <span className={s.itemTitle}>{p.title}</span>
                     <span className={s.meta}>
-                      {postTypeLabel[p.type]}, {p.subject.name}. {POST_STATUS[p.status]}
-                      {p.status === 'OPEN' ? `, ${p.type === 'OFFER' ? `${p.acceptedCount}/${p.capacity} inscritos` : `${p.responseCount} postulaciones`}` : ''}
+                      {p.targetTutorId ? 'Solicitud directa' : postTypeLabel[p.type]}, {p.subject.name}. {POST_STATUS[p.status]}
+                      {p.status === 'OPEN' && !p.targetTutorId
+                        ? `, ${p.type === 'OFFER' ? `${p.acceptedCount}/${p.capacity} inscritos` : `${p.responseCount} postulaciones`}`
+                        : ''}
                     </span>
                   </Link>
                 </li>
@@ -136,11 +169,12 @@ function AgendaItem({ session, onChange }: { session: SessionView; onChange(): v
         <p className={s.role} data-role={session.myRole}>{teaching ? 'Enseñas' : 'Aprendes'}</p>
         <h3><Link to={`/publicaciones/${p.id}`}>{p.title}</Link></h3>
         <p className={s.meta}>
-          {d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}, {formatRange(p.startsAt, p.endsAt)}.{' '}
-          {p.modality === 'IN_PERSON' ? session.placeOrLink ?? p.place : modalityLabel.VIRTUAL}.{' '}
-          {teaching
-            ? (others.length ? `Con ${others.join(', ')}.` : 'Aún sin inscritos.')
-            : `Con ${others.join(', ')}. ${formatCOP(p.price)}.`}
+          {[
+            `${d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}, ${formatRange(p.startsAt, p.endsAt)}`,
+            p.modality === 'IN_PERSON' ? session.placeOrLink || p.place : modalityLabel.VIRTUAL,
+            others.length ? `Con ${others.join(', ')}` : 'Aún sin inscritos',
+            ...(teaching ? [] : [formatCOP(p.price)]),
+          ].join(' · ')}
         </p>
         <CalendarActions session={session} />
         {cancel.error ? <Notice tone="error">{cancel.error}</Notice> : null}

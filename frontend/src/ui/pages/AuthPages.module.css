@@ -40,3 +40,10 @@
 
 .status { text-align: center; font-size: var(--t-14); color: var(--ink-soft); }
 .fine { font-size: var(--t-14); color: var(--ink-soft); line-height: 1.45; }
+
+.emailForm {
+  display: grid;
+  gap: var(--s-3);
+  padding-top: var(--s-4);
+  border-top: 1px solid var(--line);
+}

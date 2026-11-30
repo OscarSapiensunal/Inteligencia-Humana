@@ -1,89 +1,67 @@
-# Workshop 1 — Ingeniería de Software II
+# Inteligencia Humana
 
-**Universidad Nacional de Colombia — Semestre 2026-II**
-**Docente:** Eng. Liliana Marcela Olarte, M.Sc.
-**Proyecto:** Plataforma web y móvil de tutorías académicas
-**Fecha límite de entrega:** 30 de septiembre de 2026, 23:00
+Plataforma web (y luego móvil) de tutorías entre estudiantes de la Universidad Nacional de Colombia.
+Proyecto de Ingeniería de Software II, semestre 2026-II. Docente: Eng. Liliana Marcela Olarte, M.Sc.
 
-## Integrantes
+## Equipo
 
-- Camilo Alejandro Lagos Malaver — Desarrollador Backend
-- Oscar Javier Saavedra Montero — Desarrollador Frontend
-- Angel Palacio Suarez — Diseñador UX/UI
-- Sergio David Motta Romero —  Fronted / Mobile
-- Brahian Camilo Gomez Carvajal — Desarrollador Frontend
+- Camilo Alejandro Lagos Malaver — Backend
+- Oscar Javier Saavedra Montero — Frontend
+- Angel Palacio Suarez — UX/UI
+- Sergio David Motta Romero — Frontend / Mobile
+- Brahian Camilo Gomez Carvajal — Frontend
 
-## Descripción del proyecto
+## Cómo funciona
 
-Plataforma web y móvil que conecta estudiantes que requieren apoyo académico con tutores especializados en determinadas materias o temas. Permite buscar tutores, solicitar y gestionar tutorías, calificar el servicio recibido y recibir recomendaciones de tutores mediante un servicio de inteligencia artificial (OpenRouter).
+Una sola cuenta institucional (`@unal.edu.co`) sirve para aprender y, si se activa el perfil de tutor, para enseñar.
+Hay tres formas de llegar a una tutoría:
 
-## Contenido de esta entrega
+| Camino | Quién empieza | Qué pasa | Historias |
+|---|---|---|---|
+| Solicitud abierta | Estudiante publica lo que necesita | Los tutores se postulan y el estudiante elige uno | HU-08, BR-06 a BR-09 |
+| Solicitud directa | Estudiante elige un tutor y una de sus franjas | El tutor acepta o rechaza | HU-06 a HU-10 |
+| Oferta | Tutor publica una clase con cupo | Los estudiantes toman un cupo al instante | Workshop 2 |
 
-Este Workshop 1 corresponde a la fase de análisis del proyecto de curso y contiene:
+En los tres casos, antes de agendar se verifica que nadie tenga otra tutoría a esa hora (BR-10).
 
-1. Descripción general del sistema
-2. Problema y objetivos
-3. Alcance (incluido y excluido)
-4. Actores del sistema
-5. Requisitos funcionales (RF-01 a RF-29)
-6. Requisitos no funcionales (RNF-01 a RNF-12)
-7. Historias de usuario (HU-01 a HU-20) con criterios de aceptación Given/When/Then
-8. Mapa de historias de usuario (User Story Mapping), representado como diagrama elaborado con Mermaid (Figura 1)
-9. Priorización y releases (Release 1: MVP, Release 2: Operación y confianza, Release 3: Inteligencia y administración avanzada)
-10. Trazabilidad de requisitos funcionales → historias de usuario → release
-11. Stack tecnológico
-12. Referencias
-
-Todo el contenido detallado se encuentra en el archivo `Workshop-1.pdf` incluido en esta carpeta.
-
-## Mapa de historias de usuario
-
-Backbone horizontal con las 8 actividades del usuario; en vertical, las historias de cada actividad ordenadas por prioridad y separadas por release (verde: Release 1 — MVP, amarillo: Release 2, rojo: Release 3). El código fuente del diagrama está en `mapa-historias-usuario.mmd`.
-
-```mermaid
-block-beta
-  columns 5
-  H0["Actividades →"] A1["1. Cuenta y perfil"] A2["2. Gestión de tutor"] A3["3. Búsqueda y selección"] A4["4. Solicitud y programación"]
-  R1["Release 1 — MVP"] c11["HU-01 Registro (Alta)<br/>HU-02 Perfil (Media)"] c12["HU-03 Materias (Alta)<br/>HU-05 Disponibilidad (Alta)<br/>HU-04 Experiencia (Media)"] c13["HU-06 Búsqueda (Alta)<br/>HU-07 Perfil tutor (Alta)"] c14["HU-08 Solicitud (Alta)<br/>HU-10 Aceptar/rechazar (Alta)<br/>HU-09 Notificación (Media)<br/>HU-11 Estado (Media)"]
-  R2["Release 2 — Operación y confianza"] e21[" "] e22[" "] e23[" "] e24[" "]
-  R3["Release 3 — IA y administración"] e31[" "] e32[" "] e33[" "] e34[" "]
-  space:5
-  H1["Actividades →"] A5["5. Ejecución y seguimiento"] A6["6. Evaluación y reseñas"] A7["7. Recomendación IA"] A8["8. Administración"]
-  S1["Release 1 — MVP"] c15["HU-12 Tutorías programadas (Media)"] e16[" "] e17[" "] e18[" "]
-  S2["Release 2 — Operación y confianza"] c25["HU-13 Cancelación (Media)"] c26["HU-14 Calificación (Alta)<br/>HU-15 Ver reseñas (Media)<br/>HU-16 Moderación (Baja)"] e27[" "] e28[" "]
-  S3["Release 3 — IA y administración"] e35[" "] e36[" "] c37["HU-17 Recomendación IA (Media)"] c38["HU-18 Cuentas (Baja)<br/>HU-19 Materias (Baja)<br/>HU-20 Supervisión (Baja)"]
-  classDef act fill:#9dc3e6,stroke:#1f4e79,stroke-width:2px,color:#000,font-weight:bold
-  classDef rel fill:#d9d9d9,stroke:#595959,stroke-width:2px,color:#000,font-weight:bold
-  classDef r1 fill:#d4edda,stroke:#28a745,color:#000
-  classDef r2 fill:#fff3cd,stroke:#d39e00,color:#000
-  classDef r3 fill:#f8d7da,stroke:#c82333,color:#000
-  classDef empty fill:#fafafa,stroke:#ddd
-  class A1,A2,A3,A4,A5,A6,A7,A8,H0,H1 act
-  class R1,R2,R3,S1,S2,S3 rel
-  class c11,c12,c13,c14,c15 r1
-  class c25,c26 r2
-  class c37,c38 r3
-  class e16,e17,e18,e21,e22,e23,e24,e27,e28,e31,e32,e33,e34,e35,e36 empty
-```
-
-## Estructura sugerida en el repositorio
+## Estructura
 
 ```
-Workshop-1/
-├── README.md
-├── Workshop-1.pdf
-└── mapa-historias-usuario.mmd
+frontend/   React 18 + TypeScript + Vite. Ver frontend/README.md
+backend/    Django 5 + Django REST Framework + MySQL 8 (monolito modular)
+docs/       Instalación paso a paso (docs/INSTALACION.md)
+Workshop-2/ Entrega de diseño (dominio, reglas, clases, modelo relacional)
+Workshop_1_English.docx  Requisitos e historias de usuario
 ```
 
-## Stack tecnológico
+## Correrlo
 
-- Frontend web: React
-- Aplicación móvil: Expo
-- Backend: Django
-- Base de datos: MySQL
-- Inteligencia artificial: OpenRouter
+Guía completa para principiantes en [docs/INSTALACION.md](docs/INSTALACION.md). Resumen:
 
-## Documento fuente
+```bash
+cd backend && docker compose up -d && python -m venv .venv && .venv/bin/pip install -r requirements.txt
+cp .env.example .env && .venv/bin/python manage.py migrate && .venv/bin/python manage.py seed_demo
+.venv/bin/python manage.py runserver
+```
 
-El documento editable (Google Docs) del cual se exporta `Workshop-1.pdf` se encuentra en:
-https://docs.google.com/document/d/1RLOBo4HdvkvIJJ2SXF_64cJODejhgisVgqAobpvDnnc/edit
+```bash
+cd frontend && npm install
+echo "VITE_API_URL=http://localhost:8000/api" > .env.local && echo "VITE_EMAIL_LOGIN=true" >> .env.local
+npm run dev
+```
+
+Sin backend, `npm run dev` funciona con datos de ejemplo en el navegador (es lo que se publica en GitHub Pages).
+
+## Estado (Release 1)
+
+| Historia | Estado |
+|---|---|
+| HU-01 Registro (con consentimiento Ley 1581) | Hecho |
+| HU-02 Perfil, HU-03 Materias, HU-04 Experiencia, HU-05 Disponibilidad | Hecho |
+| HU-06 Búsqueda de tutores, HU-07 Perfil de tutor | Hecho |
+| HU-08 Solicitud, HU-09 Aviso de pendientes, HU-10 Aceptar/rechazar | Hecho (aviso dentro de la app, sin push) |
+| HU-11, HU-12 Estado y agenda | Hecho |
+| HU-13 Cancelación (Release 2) | Hecho |
+| HU-14 a HU-16 Reseñas, HU-17 IA, HU-18 a HU-20 Administración | Pendiente (se usa el admin de Django) |
+
+Decisiones y diferencias entre entregas: [REVISION-REPOSITORIO.md](REVISION-REPOSITORIO.md).

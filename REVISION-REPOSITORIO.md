@@ -9,10 +9,13 @@ y el tablero de Canva "Ingesoft 2 Entrega de diseño 1 & 2". Ordenado de más a 
 - **Workshop 2 (dominio y diagrama de clases):** el estudiante **publica una solicitud**, los tutores **se postulan** y **el estudiante elige** (BR-07, BR-09).
 - **Workshop 2 (modelo relacional):** agrega además `post_type = OFFER`, donde el tutor publica una clase con cupo.
 
-Son tres flujos distintos. Propuesta (la implementada en el front): adoptar el del modelo relacional,
-que contiene a los otros dos — Solicitud (estudiante pide, tutores se postulan, estudiante elige)
-y Oferta (tutor publica, estudiantes toman cupo). Hay que **actualizar FR-13 a FR-16, US-08 y US-10**
-del Workshop 1 para que digan esto.
+Son tres flujos distintos. **Decisión del equipo (implementada):** se mantienen los tres.
+- Solicitud abierta: el estudiante publica, los tutores se postulan y el estudiante elige.
+- Solicitud directa: el estudiante elige un tutor y una de sus franjas, y el tutor acepta o rechaza (HU-08, HU-10 tal como están).
+- Oferta: el tutor publica una clase con cupo y los estudiantes la toman.
+
+En el código las tres son una `Post`; la directa se distingue por `target_tutor`. Falta reflejarlo en el
+documento del Workshop 1 (FR-13 a FR-16).
 
 ## 2. El alcance se contradice
 

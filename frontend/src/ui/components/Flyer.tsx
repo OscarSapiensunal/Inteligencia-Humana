@@ -9,7 +9,7 @@ import styles from './Flyer.module.css';
 
 type FlyerPost = Pick<PostView,
   'id' | 'type' | 'title' | 'startsAt' | 'endsAt' | 'modality' | 'place' | 'price' | 'capacity'
-  | 'responseCount' | 'acceptedCount'> & Partial<Pick<PostView, 'status'>> & {
+  | 'responseCount' | 'acceptedCount'> & Partial<Pick<PostView, 'status' | 'targetTutorId'>> & {
   subject: { name: string };
   author: { fullName: string; faculty?: string };
 };
@@ -33,7 +33,7 @@ export function Flyer({ post, variant = 'board', tearing = null, tilt = true, cl
     <>
       <span className={styles.pin} aria-hidden="true" />
       <p className={styles.kind}>
-        <span>{postTypeLabel[post.type]}</span>
+        <span>{post.targetTutorId ? 'Solicitud directa' : postTypeLabel[post.type]}</span>
         <span className={styles.subject}>{post.subject.name}</span>
       </p>
       <h3 id={titleId} className={styles.title}>{post.title || 'Título de tu publicación'}</h3>

@@ -55,7 +55,7 @@
   font-stretch: var(--stretch-label);
   cursor: pointer;
 }
-.search button:hover { background: #ffd61f; }
+.search button:hover { background: #e9ae22; }
 
 .ctas { display: flex; flex-wrap: wrap; gap: var(--s-3); margin-top: var(--s-5); }
 

@@ -1,22 +1,25 @@
 /*
- * Tokens de diseño — "la cartelera del pasillo".
- * Pared de concreto pintado, papel, tinta de bolígrafo azul y resaltador.
+ * Tokens de diseño. Base de la app (tinta azul oscura sobre papel) con los
+ * acentos de la marca: azul #1F66A0, celeste #3FB3D4 y amarillo #F6C03E.
+ * El amarillo se usa poco: chinchetas, contadores y la página actual.
  */
 :root {
   /* Color */
-  --wall: #eceef1;
-  --wall-shade: #dfe2e8;
+  --wall: #ebf1f6;
+  --wall-shade: #dbe5ee;
   --paper: #ffffff;
-  --paper-grid: #e1e7fb;      /* cuadrícula del cuaderno */
+  --paper-grid: #dcebf6;      /* cuadrícula del cuaderno */
   --ink: #151a4d;             /* texto principal */
-  --ink-soft: #4d5375;        /* texto secundario (contraste AA sobre papel y pared) */
-  --pen: #2430d6;             /* acción, enlaces, marca */
-  --pen-strong: #1a23a8;
-  --highlight: #ffe15a;       /* resaltador: un uso por pantalla */
+  --ink-soft: #4a5273;        /* texto secundario (AA sobre papel y pared) */
+  --pen: #1f4fa8;             /* acción y enlaces: entre la tinta de la app y el azul de la marca */
+  --pen-strong: #173c82;
+  --accent: #3fb3d4;          /* celeste de la marca: bordes y detalles, nunca texto */
+  --accent-soft: #dff2f8;
+  --highlight: #f6c03e;       /* amarillo de la marca: detalles pequeños */
   --alert: #c8372d;
   --ok: #1f7a4d;
   --line: #c7cbd6;
-  --focus: #2430d6;
+  --focus: #1f4fa8;
 
   /* Tipografía — una familia, varias anchuras */
   --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;

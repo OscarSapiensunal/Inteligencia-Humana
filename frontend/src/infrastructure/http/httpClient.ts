@@ -54,7 +54,7 @@ export function createHttpClient(baseUrl: string) {
     if (res.status === 204) return undefined as T;
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-      // Convención propuesta para el backend: { code, detail }
+      // Formato de error del backend (backend/config/errors.py): { code, detail }
       const err = data as { code?: string; detail?: string };
       throw new DomainError(err.code ?? `HTTP_${res.status}`, err.detail ?? 'No pudimos completar la acción. Intenta de nuevo.');
     }

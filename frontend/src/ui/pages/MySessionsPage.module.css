@@ -71,6 +71,20 @@
 a.item:hover .itemTitle { color: var(--pen); text-decoration: underline; }
 .itemTitle { font-weight: 650; }
 
+.incoming { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--s-3); }
+.request {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
+  background: var(--paper);
+  border-left: 6px solid var(--highlight);
+  box-shadow: var(--shadow-paper);
+}
+.request .itemTitle a { color: var(--ink); }
+
 @media (max-width: 760px) {
   .cols { grid-template-columns: 1fr; gap: 0; }
   .slot { grid-template-columns: 64px 1fr; }
