@@ -20,20 +20,30 @@ function useReturnTo() {
 }
 
 export function LoginPage() {
-  const { signInWithGoogle, demoSignIn } = useSession();
+  const { signInWithGoogle, emailSignIn, demoSignIn } = useSession();
   const { identity } = useRepositories();
   const navigate = useNavigate();
   const returnTo = useReturnTo();
   const google = useAction(signInWithGoogle);
   const demo = useAction(demoSignIn ?? (async () => { throw new Error('Sin demo.'); }));
+  const byEmail = useAction(emailSignIn ?? (async () => { throw new Error('Sin ingreso por correo.'); }));
+  const [email, setEmail] = useState('');
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const onCredential = async (credential: string) => {
-    setLoadError(null);
-    const r = await google.run(credential);
+  const afterSignIn = (r: Awaited<ReturnType<typeof google.run>>) => {
     if (!r.ok) return;
     if (r.value.status === 'signed-in') navigate(returnTo, { replace: true });
     else navigate('/registro', { replace: true, state: { from: returnTo } });
+  };
+
+  const onCredential = async (credential: string) => {
+    setLoadError(null);
+    afterSignIn(await google.run(credential));
+  };
+
+  const onEmail = async (e: FormEvent) => {
+    e.preventDefault();
+    afterSignIn(await byEmail.run(email));
   };
 
   // Solo en desarrollo con datos de ejemplo: permite probar el flujo sin un ID de cliente real.
@@ -44,8 +54,8 @@ export function LoginPage() {
     return () => window.removeEventListener('ih:test-google-credential', fn);
   });
 
-  const error = google.error ?? loadError ?? demo.error;
-  const pending = google.pending || demo.pending;
+  const error = google.error ?? loadError ?? demo.error ?? byEmail.error;
+  const pending = google.pending || demo.pending || byEmail.pending;
 
   return (
     <div className={`container ${s.page}`}>
@@ -57,9 +67,20 @@ export function LoginPage() {
 
         {identity.enabled ? (
           <GoogleSignInButton onCredential={onCredential} onError={setLoadError} />
-        ) : (
-          <Notice>El ingreso con Google todavía no está activo en esta versión de prueba. Usa la cuenta de demostración.</Notice>
-        )}
+        ) : !emailSignIn ? (
+          <Notice>El ingreso con Google no está configurado en esta versión.</Notice>
+        ) : null}
+
+        {emailSignIn ? (
+          <form className={s.emailForm} onSubmit={onEmail}>
+            <TextField label="Correo institucional" type="email" autoComplete="email" value={email}
+              placeholder="usuario@unal.edu.co" onChange={(e) => setEmail(e.target.value)} required />
+            <Button type="submit" tone={identity.enabled ? 'ghost' : 'primary'} block disabled={pending}>
+              Ingresar con mi correo
+            </Button>
+            <p className={s.fine}>Ingreso de desarrollo: no verifica que el correo sea tuyo.</p>
+          </form>
+        ) : null}
         {pending ? <p className={s.status} role="status">Ingresando…</p> : null}
         {error ? <Notice tone="error">{error}</Notice> : null}
 
@@ -81,7 +102,7 @@ export function LoginPage() {
   );
 }
 
-/** Primera vez con Google: completar perfil y dar consentimiento. */
+/** Primer ingreso: completar perfil y dar consentimiento (HU-01). */
 export function RegisterPage() {
   const { pendingSignUp, completeSignUp } = useSession();
   const { categories } = useCatalog();

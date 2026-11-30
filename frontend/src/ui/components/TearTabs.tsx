@@ -7,10 +7,16 @@ const REQUEST_TABS = 5;
  * Traduce el estado de una publicación a tiras:
  * - Oferta: una tira por cupo (escalado a 8 máx.); arrancadas = cupos tomados.
  * - Solicitud: 5 tiras; arrancadas = tutores que se postularon.
+ * - Solicitud directa: una sola tira, para el tutor elegido.
  */
 export function tabsFor(p: {
   type: 'REQUEST' | 'OFFER'; capacity: number; responseCount: number; acceptedCount: number; status?: string;
+  targetTutorId?: string | null;
 }) {
+  if (p.targetTutorId) {
+    const caption = p.status === 'FULL' ? 'Tutoría agendada' : p.status === 'DECLINED' ? 'El tutor no puede' : 'Esperando al tutor';
+    return { total: 1, torn: p.status === 'FULL' ? 1 : 0, caption };
+  }
   if (p.type === 'REQUEST' && p.status === 'FULL') {
     return { total: REQUEST_TABS, torn: REQUEST_TABS, caption: 'Tutoría agendada' };
   }

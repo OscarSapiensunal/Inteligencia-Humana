@@ -11,6 +11,8 @@ interface SessionState {
   loading: boolean;
   pendingSignUp: PendingSignUp | null;
   signInWithGoogle(credential: string): Promise<SignInResult>;
+  /** Solo si el adaptador lo ofrece (desarrollo). */
+  emailSignIn: ((email: string) => Promise<SignInResult>) | null;
   completeSignUp(input: Omit<SignUpInput, 'signUpToken'>): Promise<Account>;
   /** Solo con datos de ejemplo. */
   demoSignIn: (() => Promise<Account>) | null;
@@ -33,14 +35,21 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => { alive = false; };
   }, [auth]);
 
-  const signInWithGoogle = useCallback(async (credential: string) => {
-    const r = await auth.signInWithGoogle(credential);
+  const applySignIn = useCallback((r: SignInResult) => {
     if (r.status === 'signed-in') { setAccount(r.account); setPending(null); } else setPending(r);
     return r;
-  }, [auth]);
+  }, []);
+
+  const signInWithGoogle = useCallback(
+    async (credential: string) => applySignIn(await auth.signInWithGoogle(credential)), [auth, applySignIn]);
+
+  const emailSignIn = useMemo(() => {
+    const fn = auth.emailSignIn?.bind(auth);
+    return fn ? async (email: string) => applySignIn(await fn(email)) : null;
+  }, [auth, applySignIn]);
 
   const completeSignUp = useCallback(async (input: Omit<SignUpInput, 'signUpToken'>) => {
-    if (!pendingSignUp) throw new Error('Vuelve a ingresar con Google para crear tu cuenta.');
+    if (!pendingSignUp) throw new Error('Vuelve a ingresar para crear tu cuenta.');
     const a = await auth.completeSignUp({ ...input, signUpToken: pendingSignUp.signUpToken });
     setAccount(a); setPending(null);
     return a;
@@ -54,8 +63,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const logout = useCallback(async () => { await auth.logout(); setAccount(null); setPending(null); }, [auth]);
 
   const value = useMemo(() => ({
-    account, loading, pendingSignUp, signInWithGoogle, completeSignUp, demoSignIn, logout, setAccount,
-  }), [account, loading, pendingSignUp, signInWithGoogle, completeSignUp, demoSignIn, logout]);
+    account, loading, pendingSignUp, signInWithGoogle, emailSignIn, completeSignUp, demoSignIn, logout, setAccount,
+  }), [account, loading, pendingSignUp, signInWithGoogle, emailSignIn, completeSignUp, demoSignIn, logout]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

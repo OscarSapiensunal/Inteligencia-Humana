@@ -1,5 +1,6 @@
 /**
- * Raíz de composición: el único lugar que sabe qué implementación se usa.
+ * Raíz de composición: el único lugar que decide qué adaptador se usa.
+ * Sin VITE_API_URL se usan los datos de ejemplo en memoria.
  */
 import type { Repositories } from '@/domain/ports';
 import { createGoogleCalendar } from './google/GoogleCalendar';
@@ -12,7 +13,9 @@ const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID || undefined;
 
 export const usingMock = !apiUrl;
 
-const data = apiUrl ? createHttpRepositories(apiUrl) : createMockRepositories();
+const data = apiUrl
+  ? createHttpRepositories(apiUrl, { emailLogin: import.meta.env.VITE_EMAIL_LOGIN === 'true' })
+  : createMockRepositories();
 
 export const repositories: Repositories = {
   ...data,

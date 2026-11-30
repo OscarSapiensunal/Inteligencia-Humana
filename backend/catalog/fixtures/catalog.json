@@ -1,0 +1,143 @@
+[
+ {
+  "model": "catalog.category",
+  "pk": 1,
+  "fields": {
+   "name": "Académico"
+  }
+ },
+ {
+  "model": "catalog.category",
+  "pk": 2,
+  "fields": {
+   "name": "Artístico"
+  }
+ },
+ {
+  "model": "catalog.category",
+  "pk": 3,
+  "fields": {
+   "name": "Deportivo"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 1,
+  "fields": {
+   "category": 1,
+   "name": "Cálculo diferencial"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 2,
+  "fields": {
+   "category": 1,
+   "name": "Cálculo integral"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 3,
+  "fields": {
+   "category": 1,
+   "name": "Álgebra lineal"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 4,
+  "fields": {
+   "category": 1,
+   "name": "Física mecánica"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 5,
+  "fields": {
+   "category": 1,
+   "name": "Programación"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 6,
+  "fields": {
+   "category": 1,
+   "name": "Probabilidad y estadística"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 7,
+  "fields": {
+   "category": 1,
+   "name": "Química básica"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 8,
+  "fields": {
+   "category": 1,
+   "name": "Inglés"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 9,
+  "fields": {
+   "category": 1,
+   "name": "Lectura y escritura académica"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 10,
+  "fields": {
+   "category": 2,
+   "name": "Guitarra"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 11,
+  "fields": {
+   "category": 2,
+   "name": "Dibujo"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 12,
+  "fields": {
+   "category": 2,
+   "name": "Teatro e improvisación"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 13,
+  "fields": {
+   "category": 3,
+   "name": "Salsa"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 14,
+  "fields": {
+   "category": 3,
+   "name": "Ajedrez"
+  }
+ },
+ {
+  "model": "catalog.subject",
+  "pk": 15,
+  "fields": {
+   "category": 3,
+   "name": "Natación"
+  }
+ }
+]

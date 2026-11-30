@@ -1,0 +1,101 @@
+"""Traducen modelos a JSON y validan lo que llega.
+
+Los ids salen como texto porque el frontend los compara con valores de la URL.
+Los nombres van en snake_case; el cliente HTTP del front los pasa a camelCase.
+"""
+from rest_framework import serializers
+
+from catalog.models import Category, Subject
+
+from .models import Account, AvailabilitySlot, TutorProfile
+
+
+class SlotSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+
+    class Meta:
+        model = AvailabilitySlot
+        fields = ['id', 'starts_at', 'ends_at']
+
+    def validate(self, data):
+        if data['ends_at'] <= data['starts_at']:
+            raise serializers.ValidationError('La franja debe terminar después de empezar.')
+        return data
+
+
+class TutorProfileSerializer(serializers.ModelSerializer):
+    id = serializers.CharField(read_only=True)
+    account_id = serializers.CharField(read_only=True)
+    subject_ids = serializers.PrimaryKeyRelatedField(
+        source='subjects', queryset=Subject.objects.all(), many=True)
+    availability = SlotSerializer(many=True)
+
+    class Meta:
+        model = TutorProfile
+        fields = ['id', 'account_id', 'bio', 'active', 'subject_ids', 'availability']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['subject_ids'] = [str(x) for x in data['subject_ids']]
+        return data
+
+    def validate(self, data):
+        if data.get('active') and not data.get('subjects'):
+            raise serializers.ValidationError('Elige al menos una materia que puedas enseñar.')
+        return data
+
+
+class PublicAccountSerializer(serializers.ModelSerializer):
+    """Lo que otros usuarios ven: sin correo (Ley 1581)."""
+    id = serializers.CharField(read_only=True)
+    has_tutor_profile = serializers.BooleanField(source='is_active_tutor', read_only=True)
+
+    class Meta:
+        model = Account
+        fields = ['id', 'full_name', 'faculty', 'has_tutor_profile']
+
+
+class AccountSerializer(serializers.ModelSerializer):
+    """La cuenta de quien inició sesión."""
+    id = serializers.CharField(read_only=True)
+    institutional_email = serializers.EmailField(source='email', read_only=True)
+    interest_category_ids = serializers.PrimaryKeyRelatedField(
+        source='interest_categories', queryset=Category.objects.all(), many=True, required=False)
+    tutor_profile = serializers.SerializerMethodField()
+    created_at = serializers.DateTimeField(source='date_joined', read_only=True)
+
+    class Meta:
+        model = Account
+        fields = ['id', 'full_name', 'institutional_email', 'faculty', 'active_role',
+                  'interest_category_ids', 'tutor_profile', 'created_at']
+
+    def get_tutor_profile(self, obj):
+        profile = getattr(obj, 'tutor_profile', None)
+        return TutorProfileSerializer(profile).data if profile else None
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data['interest_category_ids'] = [str(x) for x in data['interest_category_ids']]
+        return data
+
+    def validate_active_role(self, role):
+        if role == Account.Role.TUTOR and not self.instance.is_active_tutor:
+            raise serializers.ValidationError('Primero activa tu perfil de tutor.')
+        return role
+
+
+class TutorCardSerializer(PublicAccountSerializer):
+    """Resultado de la búsqueda de tutores y su perfil público (HU-06, HU-07)."""
+    tutor_profile = TutorProfileSerializer(read_only=True)
+
+    class Meta(PublicAccountSerializer.Meta):
+        fields = PublicAccountSerializer.Meta.fields + ['tutor_profile']
+
+
+class SignUpSerializer(serializers.Serializer):
+    sign_up_token = serializers.CharField()
+    full_name = serializers.CharField(min_length=3, max_length=120)
+    faculty = serializers.CharField(max_length=80, required=False, allow_blank=True, allow_null=True)
+    interest_category_ids = serializers.PrimaryKeyRelatedField(
+        queryset=Category.objects.all(), many=True, required=False)
+    consent = serializers.BooleanField()

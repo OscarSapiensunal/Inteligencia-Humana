@@ -1,0 +1,87 @@
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  padding-top: var(--s-7);
+}
+.title { font-size: clamp(var(--t-48), 8vw, var(--t-88)); font-weight: 900; font-stretch: 62%; }
+.sub { color: var(--ink-soft); font-weight: 600; }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+  margin: var(--s-5) 0 var(--s-7);
+  padding: var(--s-3) 0;
+  border-block: 2px solid var(--ink);
+}
+.field { display: inline-flex; align-items: center; gap: var(--s-2); }
+.inlineLabel { font-size: var(--t-14); font-weight: 650; color: var(--ink-soft); }
+.field select, .field input, .text input {
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--paper);
+}
+.text { flex: 1 1 200px; }
+.text input { width: 100%; }
+
+.grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr));
+  gap: var(--s-5);
+}
+
+.card {
+  display: grid;
+  gap: var(--s-3);
+  height: 100%;
+  padding: var(--s-5);
+  background: var(--paper);
+  border-top: 6px solid var(--accent);
+  box-shadow: var(--shadow-paper);
+  color: var(--ink);
+  text-decoration: none;
+  transition: transform 160ms ease, box-shadow 160ms ease;
+}
+.card:hover { transform: translateY(-2px); box-shadow: var(--shadow-lift); }
+.card:hover .name { color: var(--pen); }
+
+.who { display: flex; gap: var(--s-3); align-items: center; }
+.name { font-size: var(--t-23); }
+.faculty { font-size: var(--t-14); color: var(--ink-soft); }
+
+.subjects { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--s-1); }
+.subjects li {
+  padding: 2px var(--s-2);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  font-size: var(--t-12);
+  font-weight: 700;
+}
+.bio {
+  font-size: var(--t-14);
+  color: var(--ink-soft);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.next { font-size: var(--t-14); margin-top: auto; }
+
+.empty { max-width: 52ch; padding: var(--s-7) 0; }
+.empty h2 { font-size: var(--t-36); margin-bottom: var(--s-3); }
+.empty p { color: var(--ink-soft); margin-bottom: var(--s-5); }
+.actions { display: flex; flex-wrap: wrap; gap: var(--s-3); }
+
+@media (prefers-reduced-motion: reduce) {
+  .card { transition: none; }
+  .card:hover { transform: none; }
+}

@@ -1,8 +1,6 @@
 /**
- * Entidades del dominio. Siguen el modelo relacional del Workshop 2
- * (account, tutor_profile, post, post_response, tutoring_session…)
- * para que el mapeo con la API de Django sea directo.
- * Los nombres de código van en inglés (igual que las tablas); la UI en español.
+ * Entidades del dominio, con los mismos nombres que las tablas del modelo
+ * relacional (account, tutor_profile, post, post_response, tutoring_session).
  */
 
 export type ID = string;
@@ -61,7 +59,8 @@ export interface PublicAccount {
 /** REQUEST = un aprendiz pide ayuda. OFFER = un tutor ofrece una sesión (con cupo). */
 export type PostType = 'REQUEST' | 'OFFER';
 export type Modality = 'IN_PERSON' | 'VIRTUAL';
-export type PostStatus = 'OPEN' | 'FULL' | 'CANCELLED' | 'EXPIRED';
+/** DECLINED: el tutor rechazó una solicitud directa. */
+export type PostStatus = 'OPEN' | 'FULL' | 'CANCELLED' | 'EXPIRED' | 'DECLINED';
 
 export interface Post {
   id: ID;
@@ -81,6 +80,8 @@ export interface Post {
   endsAt: ISODateTime;
   status: PostStatus;
   publishedAt: ISODateTime;
+  /** Solo en solicitudes directas: el tutor al que se le pidió (no aparecen en la cartelera). */
+  targetTutorId?: ID | null;
 }
 
 export type ResponseStatus = 'PENDING' | 'ACCEPTED' | 'REJECTED' | 'WITHDRAWN';
@@ -136,6 +137,18 @@ export interface SessionView extends TutoringSession {
   post: PostView;
   counterparts: SessionCounterpart[];
   myRole: ParticipantRole;
+}
+
+/** Tutor tal como aparece en la búsqueda y en su perfil público. */
+export interface TutorCard extends PublicAccount {
+  tutorProfile: TutorProfile;
+}
+
+export interface TutorFilters {
+  subjectId?: ID;
+  text?: string;
+  /** yyyy-mm-dd: tutores con alguna franja disponible ese día. */
+  date?: string;
 }
 
 export interface PostFilters {

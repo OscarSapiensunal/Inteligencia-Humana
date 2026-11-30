@@ -1,14 +1,17 @@
 /**
- * Implementación en memoria de los puertos. Sirve para desarrollar el front
- * sin depender del backend y como especificación ejecutable de lo que
- * esperamos de la API de Django. Persiste en localStorage solo por comodidad.
+ * Adaptador en memoria de los puertos: permite usar el front sin backend
+ * (por ejemplo en GitHub Pages). Imita las reglas de backend/tutoring/services.py
+ * y guarda los datos en localStorage de quien lo abre.
  */
 import type {
   Account, ID, Post, PostFilters, PostResponseView, PostView, PublicAccount,
-  SessionView, TutoringSession,
+  SessionView, TutorCard, TutoringSession,
 } from '@/domain/types';
 import type { DataRepositories, SignInResult, SignUpInput } from '@/domain/ports';
-import { DomainError, canRespond, isInstitutionalEmail, overlaps, toDate, validatePostDraft, type PostDraft } from '@/domain/rules';
+import {
+  DomainError, canRespond, isInstitutionalEmail, overlaps, toDate, validateDirectRequest, validatePostDraft,
+  type PostDraft,
+} from '@/domain/rules';
 import { matchesSearch } from '@/domain/search';
 import { decodeJwtPayload, type GoogleIdClaims } from '@/infrastructure/google/gis';
 import { DEMO_EMAIL, buildSeed, type MockDb } from './seed';
@@ -31,7 +34,7 @@ export function resetMockDb(): void {
 
 export function createMockRepositories(): DataRepositories {
   const db = load();
-  /** Primeras veces con Google pendientes de consentimiento (solo en memoria). */
+  /** Primeros ingresos pendientes de consentimiento (solo en memoria). */
   const pendingSignUps = new Map<string, { fullName: string; email: string }>();
 
   const save = () => {
@@ -104,33 +107,42 @@ export function createMockRepositories(): DataRepositories {
     return s;
   };
 
+  const startSignIn = (rawEmail: string, fullName: string): Promise<SignInResult> => {
+    const email = rawEmail.trim().toLowerCase();
+    if (!isInstitutionalEmail(email)) {
+      throw new DomainError('EMAIL_DOMAIN', `${email} no es una cuenta de la Nacional. Usa tu correo @unal.edu.co.`);
+    }
+    const found = db.accounts.find((x) => x.institutionalEmail === email);
+    if (found) {
+      db.currentAccountId = found.id; save();
+      return delay({ status: 'signed-in', account: found });
+    }
+    const signUpToken = nextId('signup');
+    pendingSignUps.set(signUpToken, { fullName, email });
+    return delay({ status: 'needs-sign-up', signUpToken, fullName, institutionalEmail: email });
+  };
+
+  const toTutorCard = (a: Account): TutorCard => ({ ...toPublic(a), tutorProfile: a.tutorProfile! });
+
   return {
     auth: {
       async currentAccount() {
         return delay(db.currentAccountId ? account(db.currentAccountId) : null);
       },
-      /**
-       * El mock confía en el contenido del ID token sin verificar la firma de Google.
-       * El backend real DEBE verificarlo (google-auth: id_token.verify_oauth2_token) y revisar `hd`.
-       */
+      /** El mock lee el ID token sin verificar la firma; el backend sí la verifica con google-auth. */
       async signInWithGoogle(credential): Promise<SignInResult> {
         let claims: GoogleIdClaims;
         try { claims = decodeJwtPayload<GoogleIdClaims>(credential); } catch {
           throw new DomainError('BAD_TOKEN', 'Google no devolvió una sesión válida. Intenta de nuevo.');
         }
-        const email = claims.email.trim().toLowerCase();
-        if (claims.hd !== 'unal.edu.co' || !isInstitutionalEmail(email)) {
-          throw new DomainError('EMAIL_DOMAIN', `${email} no es una cuenta de la Nacional. Ingresa con tu correo @unal.edu.co.`);
+        if (claims.hd !== 'unal.edu.co') {
+          throw new DomainError('EMAIL_DOMAIN', `${claims.email} no es una cuenta de la Nacional. Ingresa con tu correo @unal.edu.co.`);
         }
-        const found = db.accounts.find((x) => x.institutionalEmail === email);
-        if (found) {
-          db.currentAccountId = found.id; save();
-          return delay({ status: 'signed-in', account: found });
-        }
-        const signUpToken = nextId('signup');
         const fullName = claims.name ?? [claims.given_name, claims.family_name].filter(Boolean).join(' ');
-        pendingSignUps.set(signUpToken, { fullName, email });
-        return delay({ status: 'needs-sign-up', signUpToken, fullName, institutionalEmail: email });
+        return startSignIn(claims.email, fullName);
+      },
+      async emailSignIn(email) {
+        return startSignIn(email, '');
       },
       async completeSignUp(input: SignUpInput) {
         const pending = pendingSignUps.get(input.signUpToken);
@@ -171,7 +183,9 @@ export function createMockRepositories(): DataRepositories {
       async list(filters: PostFilters = {}) {
         refreshExpired();
         const result = db.posts
-          .filter((p) => (filters.authorId ? p.authorId === filters.authorId && p.status !== 'CANCELLED' : p.status === 'OPEN'))
+          .filter((p) => (filters.authorId
+            ? p.authorId === filters.authorId && p.status !== 'CANCELLED'
+            : p.status === 'OPEN' && !p.targetTutorId))
           .map(viewPost)
           .filter((p) =>
             (!filters.type || p.type === filters.type) &&
@@ -211,6 +225,52 @@ export function createMockRepositories(): DataRepositories {
         p.status = 'CANCELLED';
         db.sessions.filter((s) => s.postId === p.id).forEach((s) => { s.status = 'CANCELLED'; });
         save();
+        return delay(undefined);
+      },
+      async requestTutor(authorId, tutorId, draft) {
+        const tutor = account(tutorId);
+        const tp = tutor.tutorProfile;
+        if (!tp?.active) throw new DomainError('NOT_TUTOR', 'Esa persona no tiene un perfil de tutor activo.');
+        if (tutorId === authorId) throw new DomainError('OWN_PROFILE', 'No puedes pedirte una tutoría a ti mismo.');
+        if (!tp.subjectIds.includes(draft.subjectId)) throw new DomainError('SUBJECT', `${tutor.fullName} no enseña esa materia.`);
+        const errors = validateDirectRequest(draft, tp.availability);
+        if (Object.keys(errors).length) throw new DomainError('INVALID', Object.values(errors)[0]!);
+        const p: Post = {
+          id: nextId('p'), authorId, type: 'REQUEST', subjectId: draft.subjectId, targetTutorId: tutorId,
+          title: draft.title.trim(), description: draft.description.trim(),
+          modality: draft.modality, place: draft.modality === 'IN_PERSON' ? draft.place?.trim() : undefined,
+          price: draft.price, capacity: 1,
+          startsAt: toDate(draft.date, draft.startTime).toISOString(),
+          endsAt: toDate(draft.date, draft.endTime).toISOString(),
+          status: 'OPEN', publishedAt: now(),
+        };
+        assertFree(authorId, p, 'Tú');
+        db.posts.push(p); save();
+        return delay(viewPost(p));
+      },
+      async incoming(tutorId) {
+        refreshExpired();
+        return delay(db.posts.filter((p) => p.targetTutorId === tutorId && p.status === 'OPEN')
+          .map(viewPost).sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
+      },
+      async answer(tutorId, postId, accept) {
+        const p = getPost(postId);
+        if (p.targetTutorId !== tutorId) throw new DomainError('FORBIDDEN', 'Esta solicitud no es para ti.');
+        if (p.status !== 'OPEN') throw new DomainError('STATE', 'Esta solicitud ya fue respondida o venció.');
+        const r = { id: nextId('r'), postId, responderId: tutorId, message: '', createdAt: now(), respondedAt: now() };
+        if (!accept) {
+          db.responses.push({ ...r, status: 'REJECTED' });
+          p.status = 'DECLINED'; save();
+          return delay(undefined);
+        }
+        assertFree(tutorId, p, 'Tú');
+        assertFree(p.authorId, p, account(p.authorId).fullName.split(' ')[0]!);
+        db.responses.push({ ...r, status: 'ACCEPTED' });
+        sessionFor(p).participants = [
+          { accountId: tutorId, role: 'TUTOR' },
+          { accountId: p.authorId, role: 'LEARNER' },
+        ];
+        p.status = 'FULL'; save();
         return delay(undefined);
       },
       async responses(actorId, postId) {
@@ -274,7 +334,8 @@ export function createMockRepositories(): DataRepositories {
         return delay(undefined);
       },
       async myResponses(actorId) {
-        const mine = db.responses.filter((r) => r.responderId === actorId && r.status !== 'WITHDRAWN');
+        const mine = db.responses.filter((r) =>
+          r.responderId === actorId && r.status !== 'WITHDRAWN' && !getPost(r.postId).targetTutorId);
         return delay(mine.map((r) => ({
           ...r, responder: toPublic(account(r.responderId)), post: viewPost(getPost(r.postId)),
         })));
@@ -314,6 +375,19 @@ export function createMockRepositories(): DataRepositories {
       async publicAccount(id) {
         const a = account(id);
         return delay({ ...toPublic(a), tutorProfile: a.tutorProfile });
+      },
+      async searchTutors(filters = {}) {
+        const day = filters.date;
+        const tutors = db.accounts
+          .filter((a) => a.tutorProfile?.active)
+          .filter((a) => !filters.subjectId || a.tutorProfile!.subjectIds.includes(filters.subjectId))
+          .filter((a) => !day || a.tutorProfile!.availability.some((s) =>
+            new Date(s.startsAt).toLocaleDateString('en-CA') <= day && day <= new Date(s.endsAt).toLocaleDateString('en-CA')))
+          .filter((a) => matchesSearch(filters.text, a.fullName, a.tutorProfile!.bio,
+            ...a.tutorProfile!.subjectIds.map((id) => db.subjects.find((x) => x.id === id)?.name)))
+          .sort((a, b) => a.fullName.localeCompare(b.fullName))
+          .map(toTutorCard);
+        return delay(tutors);
       },
       async saveTutorProfile(accountId, profile) {
         const a = account(accountId);

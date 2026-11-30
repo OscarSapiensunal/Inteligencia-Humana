@@ -84,13 +84,13 @@ o publicar la app con verificación de Google.
 src/
 ├── domain/            Reglas puras. No conoce React ni HTTP.
 │   ├── types.ts       Entidades (espejo del modelo relacional, en camelCase)
-│   ├── rules.ts       BR-03/04/05 (validación), BR-06/08 (canRespond), BR-10 (overlaps)
+│   ├── rules.ts       BR-03/04/05 (validación), BR-06/08 (canRespond), BR-10 (overlaps), franjas del tutor
 │   ├── calendar.ts    Cómo se ve una tutoría como evento de calendario
 │   └── ports.ts       Interfaces de repositorios y servicios (Google) que la UI consume
 ├── application/       Casos de uso para React: contextos e hooks
 │   ├── RepositoriesContext.tsx   Inyección de dependencias
 │   ├── SessionContext.tsx        Cuenta actual, login, registro
-│   └── useAsync.ts / useCatalog.ts
+│   └── useAsync.ts / useCatalog.ts / usePendingCount.ts (aviso de pendientes, HU-09)
 ├── infrastructure/    Implementaciones de los puertos
 │   ├── mock/          En memoria + datos semilla (desarrollo sin backend)
 │   ├── http/          Cliente REST para Django (JWT, snake_case ↔ camelCase)
@@ -107,33 +107,18 @@ Regla de dependencias: `ui → application → domain ← infrastructure`.
 Las páginas nunca llaman a `fetch` ni a `localStorage`; piden un puerto con `useRepositories()`.
 Cambiar de mock a Django no toca ningún componente.
 
-## Contrato de API propuesto para el backend
+## API del backend
 
-Implementado en `src/infrastructure/http/HttpRepositories.ts`. Errores: `{ "code": "...", "detail": "mensaje para el usuario" }`.
-
-| Método | Ruta | Uso |
-|---|---|---|
-| POST | `/auth/google/` | Ingreso con el ID token de Google; devuelve JWT o pide registro |
-| POST | `/auth/token/refresh/` | Renovar JWT (SimpleJWT) |
-| POST | `/accounts/register/` | Completar registro: `sign_up_token`, consentimiento, intereses (devuelve tokens) |
-| GET/PATCH | `/accounts/me/` | Cuenta actual, cambiar `active_role` |
-| PUT | `/accounts/me/tutor-profile/` | Activar/editar perfil de tutor |
-| GET | `/accounts/:id/` | Perfil público |
-| GET | `/categories/`, `/subjects/` | Catálogo |
-| GET/POST | `/posts/` | Listar (filtros `type`, `category_id`, `subject_id`, `modality`, `text`, `author_id`) y crear |
-| GET | `/posts/:id/` | Detalle |
-| POST | `/posts/:id/cancel/` | Retirar publicación |
-| GET/POST | `/posts/:id/responses/` | Ver / crear postulación o inscripción |
-| POST | `/responses/:id/accept/`, `/responses/:id/withdraw/` | Elegir / retirar |
-| GET | `/responses/mine/` | Mis postulaciones |
-| GET | `/sessions/mine/`, POST `/sessions/:id/cancel/` | Agenda (cada `counterpart` incluye `institutional_email` para invitar en Calendar) |
+El backend está en `backend/` (ver `docs/INSTALACION.md`, que tiene la tabla de rutas). El adaptador
+`src/infrastructure/http/HttpRepositories.ts` la consume. Los errores llegan como
+`{ "code": "...", "detail": "mensaje para el usuario" }` y `httpClient.ts` convierte snake_case ↔ camelCase.
 
 La búsqueda (`text`) no distingue tildes, mayúsculas ni orden de palabras (`domain/search.ts`):
 "calculo diferencial" encuentra "Cálculo diferencial". En MySQL basta con la intercalación por defecto
 `utf8mb4_0900_ai_ci` (*ai* = sin tildes, *ci* = sin mayúsculas) y filtrar cada palabra con `icontains`.
 
-El backend debe aplicar las mismas reglas que `domain/rules.ts`; el front valida para dar
-retroalimentación inmediata, no como garantía.
+El backend aplica las mismas reglas que `domain/rules.ts` en `backend/tutoring/services.py`; el front
+valida para avisar rápido, el backend es el que decide.
 
 ## Dirección visual
 
@@ -142,7 +127,8 @@ Las solicitudes van en hoja de cuaderno cuadriculado; las ofertas, en volante im
 Las tiras de abajo codifican datos reales: en una oferta, cada tira arrancada es un cupo tomado;
 en una solicitud, cada tira es un tutor que se postuló. Postularse arranca una tira.
 
-- Color: pared `#ECEEF1`, papel `#FFFFFF`, tinta `#151A4D`, bolígrafo `#2430D6`, resaltador `#FFE15A` (un uso por pantalla), alerta `#C8372D`.
+- Color (en `tokens.css`): pared `#EBF1F6`, papel `#FFFFFF`, tinta `#151A4D`, acción `#1F4FA8`, y los acentos
+  de la marca: celeste `#3FB3D4` (bordes, etiquetas) y amarillo `#F6C03E` (chinchetas, contador, página actual).
 - Tipografía: Archivo (variable). Títulos al 62–68 % de ancho y peso 850–900; texto al 100 %.
 - Movimiento: solo la entrada del hero y la tira que se arranca. Se respeta `prefers-reduced-motion`.
 
@@ -150,4 +136,4 @@ en una solicitud, cada tira es un tutor que se postuló. Postularse arranca una 
 
 - Modo oscuro (los tokens ya están centralizados en `tokens.css`).
 - Pruebas unitarias de `domain/rules.ts` (Vitest) y de componentes.
-- Reseñas, notificaciones y recomendación con IA (Releases 2 y 3).
+- Reseñas, notificaciones push y recomendación con IA (Releases 2 y 3).

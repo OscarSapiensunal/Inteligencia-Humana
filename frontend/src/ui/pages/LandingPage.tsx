@@ -78,7 +78,8 @@ export function LandingPage() {
           ))}
         </ol>
         <p className={s.aside}>
-          ¿Eres tutor y prefieres dar una clase grupal? Publica una oferta con cupo y la gente se inscribe directamente.
+          ¿Ya sabes con quién quieres estudiar? <Link to="/tutores">Busca al tutor</Link> y pídele la tutoría en una de sus franjas libres.
+          ¿Eres tutor y prefieres una clase grupal? Publica una oferta con cupo y la gente se inscribe.
         </p>
       </section>
 

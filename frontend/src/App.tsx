@@ -12,6 +12,8 @@ import { MySessionsPage } from '@/ui/pages/MySessionsPage';
 import { ProfilePage } from '@/ui/pages/ProfilePage';
 import { LoginPage, RegisterPage } from '@/ui/pages/AuthPages';
 import { NotFoundPage } from '@/ui/pages/NotFoundPage';
+import { TutorsPage } from '@/ui/pages/TutorsPage';
+import { TutorProfilePage } from '@/ui/pages/TutorProfilePage';
 
 const router = createBrowserRouter([
   {
@@ -20,6 +22,8 @@ const router = createBrowserRouter([
       { path: '/', element: <LandingPage /> },
       { path: '/cartelera', element: <BoardPage /> },
       { path: '/publicaciones/:id', element: <PostDetailPage /> },
+      { path: '/tutores', element: <TutorsPage /> },
+      { path: '/tutores/:id', element: <TutorProfilePage /> },
       { path: '/publicar', element: <RequireAuth><PublishPage /></RequireAuth> },
       { path: '/mis-tutorias', element: <RequireAuth><MySessionsPage /></RequireAuth> },
       { path: '/perfil', element: <RequireAuth><ProfilePage /></RequireAuth> },
