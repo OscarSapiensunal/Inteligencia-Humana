@@ -10,8 +10,8 @@
 - Camilo Alejandro Lagos Malaver — Desarrollador Backend
 - Oscar Javier Saavedra Montero — Desarrollador Frontend
 - Angel Palacio Suarez — Diseñador UX/UI
-- Laura Alejandra Cadavid Mendoza — Desarrolladora Frontend / Mobile
-- Brahian Camilo Gomez Carvajal — Gestor de proyecto / QA
+- Sergio David Motta Romero —  Fronted / Mobile
+- Brahian Camilo Gomez Carvajal — Desarrollador Frontend
 
 ## Descripción del proyecto
 
