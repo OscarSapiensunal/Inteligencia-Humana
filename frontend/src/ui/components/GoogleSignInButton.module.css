@@ -1,0 +1,2 @@
+/* Reserva el alto del botón de Google para que la tarjeta no salte al cargar. */
+.slot { min-height: 44px; display: flex; justify-content: center; }

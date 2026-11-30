@@ -1,0 +1,173 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { useRepositories } from '@/application/RepositoriesContext';
+import { useSession } from '@/application/SessionContext';
+import { useAction, useAsync } from '@/application/useAsync';
+import type { PostStatus, ResponseStatus, SessionView } from '@/domain/types';
+import { sessionToEvent } from '@/domain/calendar';
+import { CalendarActions, appUrl } from '@/ui/components/CalendarActions';
+import { Button, ButtonLink, Notice } from '@/ui/components/controls';
+import { firstName, formatCOP, formatRange, modalityLabel, postTypeLabel } from '@/ui/lib/format';
+import s from './MySessionsPage.module.css';
+
+const POST_STATUS: Record<PostStatus, string> = {
+  OPEN: 'Abierta', FULL: 'Agendada', CANCELLED: 'Retirada', EXPIRED: 'Vencida',
+};
+const RESPONSE_STATUS: Record<ResponseStatus, string> = {
+  PENDING: 'Esperando respuesta', ACCEPTED: 'Confirmada', REJECTED: 'No elegida', WITHDRAWN: 'Retirada',
+};
+
+export function MySessionsPage() {
+  const { account } = useSession();
+  const { sessions, posts } = useRepositories();
+  const id = account!.id;
+  const agenda = useAsync(() => sessions.mine(id), [sessions, id]);
+  const myPosts = useAsync(() => posts.list({ authorId: id }), [posts, id]);
+  const myResponses = useAsync(() => posts.myResponses(id), [posts, id]);
+
+  const upcoming = agenda.data?.filter((x) => x.status === 'SCHEDULED') ?? [];
+  const past = agenda.data?.filter((x) => x.status !== 'SCHEDULED') ?? [];
+  const pendingChoices = myPosts.data?.filter((p) => p.type === 'REQUEST' && p.status === 'OPEN' && p.responseCount > 0) ?? [];
+
+  return (
+    <div className={`container ${s.page}`}>
+      <h1 className={s.title}>Mis tutorías</h1>
+
+      {pendingChoices.length ? (
+        <Notice>
+          {pendingChoices.length === 1
+            ? <>Tienes postulaciones esperando en <Link to={`/publicaciones/${pendingChoices[0]!.id}`}>{pendingChoices[0]!.title}</Link>. Elige a un tutor para agendar.</>
+            : <>Tienes postulaciones esperando en {pendingChoices.length} solicitudes. Elige un tutor en cada una para agendar.</>}
+        </Notice>
+      ) : null}
+
+      <section className={s.section} aria-labelledby="agenda">
+        <h2 id="agenda" className={s.h2}>Agenda</h2>
+        {agenda.loading && !agenda.data ? <p className={s.muted}>Cargando…</p> : upcoming.length === 0 ? (
+          <div className={s.empty}>
+            <p>No tienes tutorías agendadas.</p>
+            <div className={s.row}>
+              <ButtonLink to="/cartelera" tone="ghost" size="small">Ver la cartelera</ButtonLink>
+              <ButtonLink to="/publicar" tone="primary" size="small">Pedir una tutoría</ButtonLink>
+            </div>
+          </div>
+        ) : (
+          <ol className={s.agenda}>
+            {upcoming.map((x) => <AgendaItem key={x.id} session={x} onChange={agenda.reload} />)}
+          </ol>
+        )}
+      </section>
+
+      <div className={s.cols}>
+        <section className={s.section} aria-labelledby="publicaciones">
+          <h2 id="publicaciones" className={s.h2}>Mis publicaciones</h2>
+          {myPosts.data?.length === 0 ? <p className={s.muted}>Aún no has publicado nada.</p> : (
+            <ul className={s.list}>
+              {myPosts.data?.map((p) => (
+                <li key={p.id}>
+                  <Link to={`/publicaciones/${p.id}`} className={s.item}>
+                    <span className={s.itemTitle}>{p.title}</span>
+                    <span className={s.meta}>
+                      {postTypeLabel[p.type]}, {p.subject.name}. {POST_STATUS[p.status]}
+                      {p.status === 'OPEN' ? `, ${p.type === 'OFFER' ? `${p.acceptedCount}/${p.capacity} inscritos` : `${p.responseCount} postulaciones`}` : ''}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        <section className={s.section} aria-labelledby="postulaciones">
+          <h2 id="postulaciones" className={s.h2}>Mis postulaciones</h2>
+          {myResponses.data?.length === 0 ? <p className={s.muted}>No te has postulado a ninguna solicitud.</p> : (
+            <ul className={s.list}>
+              {myResponses.data?.map((r) => (
+                <li key={r.id}>
+                  <Link to={`/publicaciones/${r.post.id}`} className={s.item}>
+                    <span className={s.itemTitle}>{r.post.title}</span>
+                    <span className={s.meta} data-status={r.status}>
+                      {firstName(r.post.author.fullName)}, {r.post.subject.name}. {RESPONSE_STATUS[r.status]}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
+
+      {past.length ? (
+        <section className={s.section} aria-labelledby="historial">
+          <h2 id="historial" className={s.h2}>Historial</h2>
+          <ul className={s.list}>
+            {past.map((x) => (
+              <li key={x.id} className={s.item}>
+                <span className={s.itemTitle}>{x.post.title}</span>
+                <span className={s.meta}>{x.status === 'CANCELLED' ? 'Cancelada' : 'Finalizada'}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </div>
+  );
+}
+
+function AgendaItem({ session, onChange }: { session: SessionView; onChange(): void }) {
+  const { account } = useSession();
+  const { sessions, calendar } = useRepositories();
+  const cancel = useAction(sessions.cancel);
+  const inCalendar = !!calendar.syncedLink(session.id);
+  const [asking, setAsking] = useState(false);
+  const p = session.post;
+  const d = new Date(p.startsAt);
+  const teaching = session.myRole === 'TUTOR';
+  const others = session.counterparts.map((c) => firstName(c.fullName));
+
+  return (
+    <li className={s.slot}>
+      <div className={s.date} aria-hidden="true">
+        <span className={s.dow}>{d.toLocaleDateString('es-CO', { weekday: 'short' }).replace('.', '')}</span>
+        <span className={s.dayNum}>{d.getDate()}</span>
+        <span className={s.dow}>{d.toLocaleDateString('es-CO', { month: 'short' }).replace('.', '')}</span>
+      </div>
+      <div className={s.slotBody}>
+        <p className={s.role} data-role={session.myRole}>{teaching ? 'Enseñas' : 'Aprendes'}</p>
+        <h3><Link to={`/publicaciones/${p.id}`}>{p.title}</Link></h3>
+        <p className={s.meta}>
+          {d.toLocaleDateString('es-CO', { weekday: 'long', day: 'numeric', month: 'long' })}, {formatRange(p.startsAt, p.endsAt)}.{' '}
+          {p.modality === 'IN_PERSON' ? session.placeOrLink ?? p.place : modalityLabel.VIRTUAL}.{' '}
+          {teaching
+            ? (others.length ? `Con ${others.join(', ')}.` : 'Aún sin inscritos.')
+            : `Con ${others.join(', ')}. ${formatCOP(p.price)}.`}
+        </p>
+        <CalendarActions session={session} />
+        {cancel.error ? <Notice tone="error">{cancel.error}</Notice> : null}
+        {asking ? (
+          <div className={s.confirm}>
+            <p>
+              Se avisará a {others.join(', ') || 'los participantes'} y el horario quedará libre.
+              {inCalendar ? ' También se quita de Google Calendar.' : ''}
+            </p>
+            <div className={s.row}>
+              <Button tone="danger" size="small" disabled={cancel.pending}
+                onClick={async () => {
+                  if (!(await cancel.run(account!.id, session.id)).ok) return;
+                  if (inCalendar) {
+                    await calendar.removeEvent(sessionToEvent(session, appUrl()), account!.institutionalEmail).catch(() => false);
+                  }
+                  onChange();
+                }}>
+                Cancelar tutoría
+              </Button>
+              <Button tone="ghost" size="small" onClick={() => setAsking(false)}>Mantenerla</Button>
+            </div>
+          </div>
+        ) : (
+          <button type="button" className={s.linkButton} onClick={() => setAsking(true)}>Cancelar</button>
+        )}
+      </div>
+    </li>
+  );
+}

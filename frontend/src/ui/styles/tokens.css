@@ -1,0 +1,50 @@
+/*
+ * Tokens de diseño — "la cartelera del pasillo".
+ * Pared de concreto pintado, papel, tinta de bolígrafo azul y resaltador.
+ */
+:root {
+  /* Color */
+  --wall: #eceef1;
+  --wall-shade: #dfe2e8;
+  --paper: #ffffff;
+  --paper-grid: #e1e7fb;      /* cuadrícula del cuaderno */
+  --ink: #151a4d;             /* texto principal */
+  --ink-soft: #4d5375;        /* texto secundario (contraste AA sobre papel y pared) */
+  --pen: #2430d6;             /* acción, enlaces, marca */
+  --pen-strong: #1a23a8;
+  --highlight: #ffe15a;       /* resaltador: un uso por pantalla */
+  --alert: #c8372d;
+  --ok: #1f7a4d;
+  --line: #c7cbd6;
+  --focus: #2430d6;
+
+  /* Tipografía — una familia, varias anchuras */
+  --font: 'Archivo', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --stretch-display: 68%;
+  --stretch-label: 85%;
+
+  /* Escala modular (razón ~1.25, base 16) */
+  --t-12: 0.75rem;
+  --t-14: 0.875rem;
+  --t-16: 1rem;
+  --t-19: 1.1875rem;
+  --t-23: 1.4375rem;
+  --t-28: 1.75rem;
+  --t-36: 2.25rem;
+  --t-48: 3rem;
+  --t-64: 4rem;
+  --t-88: 5.5rem;
+
+  /* Espaciado (múltiplos de 4) */
+  --s-1: 4px; --s-2: 8px; --s-3: 12px; --s-4: 16px; --s-5: 24px;
+  --s-6: 32px; --s-7: 48px; --s-8: 64px; --s-9: 96px;
+
+  /* Forma: el papel no tiene radio; los controles, poco */
+  --r-control: 6px;
+  --shadow-paper: 0 1px 0 rgba(21, 26, 77, 0.08), 0 8px 18px -10px rgba(21, 26, 77, 0.35);
+  --shadow-lift: 0 2px 0 rgba(21, 26, 77, 0.08), 0 18px 30px -14px rgba(21, 26, 77, 0.45);
+
+  --content: 1180px;
+  --gutter: clamp(16px, 4vw, 40px);
+  color-scheme: light;
+}

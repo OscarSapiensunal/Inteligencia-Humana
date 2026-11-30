@@ -1,0 +1,41 @@
+import type { COP, ISODateTime, Modality, PostType } from '@/domain/types';
+
+const cop = new Intl.NumberFormat('es-CO', { style: 'currency', currency: 'COP', maximumFractionDigits: 0 });
+const day = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
+const dayShort = new Intl.DateTimeFormat('es-CO', { weekday: 'short', day: 'numeric', month: 'short' });
+const time = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit' });
+
+export const formatCOP = (v: COP) => (v === 0 ? 'Gratis' : cop.format(v));
+export const formatDay = (iso: ISODateTime) => capitalize(day.format(new Date(iso)));
+export const formatDayShort = (iso: ISODateTime) => dayShort.format(new Date(iso)).replace(/\./g, '');
+export const formatTime = (iso: ISODateTime) => time.format(new Date(iso)).replace(/\s/g, ' ');
+export const formatRange = (a: ISODateTime, b: ISODateTime) => `${formatTime(a)} a ${formatTime(b)}`;
+
+/** "Hoy", "Mañana", "En 3 días" — orienta más rápido que la fecha sola. */
+export function relativeDay(iso: ISODateTime, now = new Date()): string {
+  const d = new Date(iso);
+  const start = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const diff = Math.round((start(d) - start(now)) / 86400000);
+  if (diff === 0) return 'Hoy';
+  if (diff === 1) return 'Mañana';
+  if (diff > 1 && diff < 7) return `En ${diff} días`;
+  return formatDayShort(iso);
+}
+
+export const modalityLabel: Record<Modality, string> = { IN_PERSON: 'Presencial', VIRTUAL: 'Virtual' };
+export const postTypeLabel: Record<PostType, string> = { REQUEST: 'Busco tutor', OFFER: 'Doy clase' };
+
+export function capitalize(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
+
+export function initials(name: string) {
+  return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
+}
+
+export function firstName(name: string) { return name.split(/\s+/)[0] ?? name; }
+
+/** Rotación estable por id: cada volante queda torcido siempre igual. */
+export function tiltFor(id: string, max = 1.6): number {
+  let h = 0;
+  for (const ch of id) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return ((Math.abs(h) % 1000) / 1000) * 2 * max - max;
+}

@@ -1,0 +1,42 @@
+.page { padding-top: var(--s-8); display: grid; justify-items: center; }
+
+.card {
+  width: 100%;
+  max-width: 460px;
+  display: grid;
+  gap: var(--s-4);
+  padding: var(--s-6) var(--s-5) var(--s-5);
+  background: var(--paper);
+  border-top: 10px solid var(--pen);
+  box-shadow: var(--shadow-paper);
+}
+
+.title { font-size: var(--t-64); font-weight: 900; font-stretch: 62%; }
+.lede { color: var(--ink-soft); margin-top: calc(var(--s-2) * -1); }
+.alt { text-align: center; font-size: var(--t-14); }
+
+.interests {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-5);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.interests legend { font-weight: 650; font-size: var(--t-14); margin-bottom: var(--s-2); }
+
+.check { display: flex; gap: var(--s-2); align-items: flex-start; font-size: var(--t-14); line-height: 1.45; }
+.check input { width: 20px; height: 20px; margin: 0; flex: none; accent-color: var(--pen); }
+
+.demo {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+  padding: var(--s-3);
+  background: var(--wall);
+  font-size: var(--t-14);
+  color: var(--ink-soft);
+}
+
+.status { text-align: center; font-size: var(--t-14); color: var(--ink-soft); }
+.fine { font-size: var(--t-14); color: var(--ink-soft); line-height: 1.45; }

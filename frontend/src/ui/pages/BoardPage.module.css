@@ -1,0 +1,52 @@
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  padding-top: var(--s-7);
+}
+.title { font-size: clamp(var(--t-48), 8vw, var(--t-88)); font-weight: 900; font-stretch: 62%; }
+.sub { color: var(--ink-soft); font-weight: 600; }
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-3);
+  align-items: center;
+  margin: var(--s-5) 0 var(--s-7);
+  padding: var(--s-3) 0;
+  border-block: 2px solid var(--ink);
+}
+
+.select select, .text input {
+  min-height: 44px;
+  padding: 0 var(--s-3);
+  border: 1.5px solid var(--line);
+  border-radius: var(--r-control);
+  background: var(--paper);
+}
+.select select:hover, .text input:hover { border-color: var(--ink-soft); }
+.text { flex: 1 1 200px; }
+.text input { width: 100%; }
+
+/* Volantes en columnas: alturas distintas, como en una cartelera real. */
+.wall {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  columns: 3 300px;
+  column-gap: var(--s-6);
+}
+.wall li {
+  break-inside: avoid;
+  margin-bottom: var(--s-7);
+}
+
+.empty {
+  max-width: 52ch;
+  padding: var(--s-7) 0;
+}
+.empty h2 { font-size: var(--t-36); margin-bottom: var(--s-3); }
+.empty p { color: var(--ink-soft); margin-bottom: var(--s-5); }
+.emptyActions { display: flex; flex-wrap: wrap; gap: var(--s-3); }

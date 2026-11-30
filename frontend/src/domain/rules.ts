@@ -1,0 +1,91 @@
+/**
+ * Reglas de negocio puras (sin React, sin red). Se pueden probar de forma
+ * aislada y el backend debe aplicar las mismas: el front valida para dar
+ * feedback inmediato, Django valida para garantizar.
+ */
+import type { Account, ISODateTime, Post, PostType, Modality, COP } from './types';
+
+export const INSTITUTIONAL_DOMAIN = '@unal.edu.co';
+
+export class DomainError extends Error {
+  constructor(public readonly code: string, message: string) {
+    super(message);
+    this.name = 'DomainError';
+  }
+}
+
+export function isInstitutionalEmail(email: string): boolean {
+  const e = email.trim().toLowerCase();
+  return e.endsWith(INSTITUTIONAL_DOMAIN) && e.length > INSTITUTIONAL_DOMAIN.length;
+}
+
+export interface PostDraft {
+  type: PostType;
+  subjectId: string;
+  title: string;
+  description: string;
+  modality: Modality;
+  place?: string;
+  price: COP;
+  capacity: number;
+  date: string; // yyyy-mm-dd
+  startTime: string; // HH:mm
+  endTime: string; // HH:mm
+}
+
+export type DraftErrors = Partial<Record<keyof PostDraft, string>>;
+
+/** BR-03, BR-04, BR-05 y coherencia de horario. */
+export function validatePostDraft(d: PostDraft, now: Date = new Date()): DraftErrors {
+  const errors: DraftErrors = {};
+  if (!d.subjectId) errors.subjectId = 'Elige la materia.';
+  if (d.title.trim().length < 6) errors.title = 'Escribe un título de al menos 6 caracteres.';
+  if (d.title.trim().length > 120) errors.title = 'El título admite hasta 120 caracteres.';
+  if (!d.date) errors.date = 'Elige la fecha.';
+  if (!d.startTime) errors.startTime = 'Indica la hora de inicio.';
+  if (!d.endTime) errors.endTime = 'Indica la hora de fin.';
+  if (d.modality === 'IN_PERSON' && !d.place?.trim()) {
+    errors.place = 'Si es presencial, indica el lugar (edificio, salón o sitio).';
+  }
+  if (!Number.isInteger(d.price) || d.price < 0) {
+    errors.price = 'El valor es un monto total en pesos, sin decimales.';
+  }
+  if (d.type === 'REQUEST' && d.capacity !== 1) errors.capacity = 'Una solicitud es para una persona.';
+  if (d.type === 'OFFER' && (d.capacity < 1 || d.capacity > 30)) {
+    errors.capacity = 'El cupo va de 1 a 30 personas.';
+  }
+  if (d.date && d.startTime && d.endTime) {
+    const start = toDate(d.date, d.startTime);
+    const end = toDate(d.date, d.endTime);
+    if (end <= start) errors.endTime = 'La hora de fin debe ser posterior a la de inicio.';
+    else if (start <= now) errors.date = 'La sesión debe ser en el futuro.';
+  }
+  return errors;
+}
+
+export function toDate(date: string, time: string): Date {
+  return new Date(`${date}T${time}:00`);
+}
+
+/** BR-06 y BR-08: quién puede responder a una publicación. */
+export function canRespond(account: Account | null, post: Post): { ok: boolean; reason?: string } {
+  if (!account) return { ok: false, reason: 'Ingresa con tu cuenta institucional para responder.' };
+  if (post.authorId === account.id) return { ok: false, reason: 'Es tu publicación.' };
+  if (post.status !== 'OPEN') return { ok: false, reason: 'Esta publicación ya no recibe respuestas.' };
+  if (post.type === 'REQUEST' && !account.tutorProfile?.active) {
+    return { ok: false, reason: 'Activa tu perfil de tutor para postularte a solicitudes.' };
+  }
+  return { ok: true };
+}
+
+/** BR-10: dos franjas se cruzan si una empieza antes de que la otra termine. */
+export function overlaps(
+  a: { startsAt: ISODateTime; endsAt: ISODateTime },
+  b: { startsAt: ISODateTime; endsAt: ISODateTime },
+): boolean {
+  return new Date(a.startsAt) < new Date(b.endsAt) && new Date(b.startsAt) < new Date(a.endsAt);
+}
+
+export function durationMinutes(p: { startsAt: ISODateTime; endsAt: ISODateTime }): number {
+  return Math.round((new Date(p.endsAt).getTime() - new Date(p.startsAt).getTime()) / 60000);
+}

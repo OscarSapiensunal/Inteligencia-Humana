@@ -1,0 +1,61 @@
+.tabs {
+  display: flex;
+  margin: var(--s-4) calc(var(--flyer-pad) * -1) 0;
+  border-top: 1.5px dashed var(--line);
+}
+
+.tab {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 84px;
+  display: grid;
+  place-items: center;
+  background: var(--paper);
+  border-right: 1.5px dashed var(--line);
+  overflow: hidden;
+}
+.tab:last-child { border-right: 0; }
+
+.text {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: var(--t-12);
+  font-stretch: var(--stretch-label);
+  font-weight: 600;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-height: 72px;
+}
+
+/* Tira arrancada: queda solo un resto dentado arriba. */
+.torn {
+  background: transparent;
+  border-right-color: transparent;
+}
+.torn .text { visibility: hidden; }
+.torn::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 9px;
+  background: var(--paper);
+  clip-path: polygon(0 0, 100% 0, 100% 55%, 82% 100%, 64% 40%, 45% 90%, 28% 35%, 12% 85%, 0 50%);
+}
+
+/* La tira que el usuario acaba de arrancar. */
+.tearing {
+  animation: tear 720ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  transform-origin: 50% 0;
+  z-index: 2;
+  box-shadow: var(--shadow-lift);
+}
+
+@keyframes tear {
+  0%   { transform: translateY(0) rotate(0); }
+  22%  { transform: translateY(3px) rotate(-4deg); }
+  45%  { transform: translateY(6px) rotate(5deg); opacity: 1; }
+  100% { transform: translateY(140px) rotate(28deg); opacity: 0; }
+}

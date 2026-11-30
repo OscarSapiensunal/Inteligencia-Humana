@@ -1,0 +1,54 @@
+/**
+ * Cómo se ve una tutoría agendada en un calendario. Regla pura: no sabe de Google.
+ */
+import type { ISODateTime, SessionView } from './types';
+
+export interface CalendarEvent {
+  /** Id estable derivado de la tutoría: evita duplicados entre tutor y aprendices. */
+  id: string;
+  sessionId: string;
+  title: string;
+  description: string;
+  location?: string;
+  startsAt: ISODateTime;
+  endsAt: ISODateTime;
+  /** Correos de las demás personas de la tutoría (se les envía invitación). */
+  attendees: string[];
+  /** Virtual: se pide un enlace de videollamada al crear el evento. */
+  virtual: boolean;
+}
+
+/**
+ * Google Calendar acepta ids en base32hex (0-9, a-v), de 5 a 1024 caracteres.
+ * Pasamos el id de la tutoría a hexadecimal, que es un subconjunto válido.
+ */
+export function calendarEventId(sessionId: string): string {
+  const hex = Array.from(new TextEncoder().encode(sessionId), (b) => b.toString(16).padStart(2, '0')).join('');
+  return `ihts${hex}`;
+}
+
+export function sessionToEvent(session: SessionView, appUrl: string): CalendarEvent {
+  const p = session.post;
+  const teaching = session.myRole === 'TUTOR';
+  const who = session.counterparts.map((c) => c.fullName).join(', ');
+  const lines = [
+    teaching ? `Enseñas ${p.subject.name}.` : `Aprendes ${p.subject.name}.`,
+    who ? `Con ${who}.` : '',
+    p.price > 0 ? `Valor acordado: $${p.price.toLocaleString('es-CO')} COP (se paga entre las partes).` : 'Tutoría gratuita.',
+    '',
+    p.description,
+    '',
+    `Detalle: ${appUrl}/publicaciones/${p.id}`,
+  ];
+  return {
+    id: calendarEventId(session.id),
+    sessionId: session.id,
+    title: `Tutoría: ${p.title}`,
+    description: lines.filter((l, i, xs) => l !== '' || xs[i - 1] !== '').join('\n').trim(),
+    location: p.modality === 'IN_PERSON' ? session.placeOrLink ?? p.place : undefined,
+    startsAt: p.startsAt,
+    endsAt: p.endsAt,
+    attendees: session.counterparts.map((c) => c.institutionalEmail).filter(Boolean),
+    virtual: p.modality === 'VIRTUAL',
+  };
+}

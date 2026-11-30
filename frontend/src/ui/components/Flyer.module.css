@@ -1,0 +1,124 @@
+.flyer {
+  --flyer-pad: var(--s-5);
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  padding: var(--s-6) var(--flyer-pad) var(--s-3);
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+  box-shadow: var(--shadow-paper);
+  transform: rotate(var(--tilt, 0deg));
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+/* En la cartelera el volante se endereza al señalarlo: responde a la acción. */
+a.flyer:hover,
+a.flyer:focus-visible {
+  color: var(--ink);
+  transform: rotate(0deg) translateY(-3px);
+  box-shadow: var(--shadow-lift);
+}
+
+/* Solicitud: hoja de cuaderno cuadriculado con el borde superior rasgado. */
+.request {
+  isolation: isolate;
+  background: transparent;
+  box-shadow: none;
+  filter: drop-shadow(0 6px 8px rgba(21, 26, 77, 0.18));
+}
+.request::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(var(--paper-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--paper-grid) 1px, transparent 1px);
+  background-size: 18px 18px;
+  background-position: -1px -1px;
+  clip-path: polygon(0 6px, 6% 2px, 13% 7px, 21% 1px, 30% 6px, 38% 2px, 47% 7px, 55% 1px, 63% 6px, 72% 2px, 80% 7px, 88% 1px, 95% 5px, 100% 2px, 100% 100%, 0 100%);
+}
+a.request:hover, a.request:focus-visible { box-shadow: none; filter: drop-shadow(0 14px 14px rgba(21, 26, 77, 0.24)); }
+
+/* Oferta: volante impreso, borde superior azul como franja de impresión. */
+.offer { border-top: 10px solid var(--pen); }
+
+.pin {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  width: 16px;
+  height: 16px;
+  margin-left: -8px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff8a7a, var(--alert) 60%, #8f2119);
+  box-shadow: 0 3px 3px rgba(0, 0, 0, 0.28);
+}
+.offer .pin { top: 6px; background: radial-gradient(circle at 35% 35%, #8b92ff, var(--pen) 60%, #121887); }
+
+.kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  align-items: baseline;
+  margin-bottom: var(--s-3);
+  font-size: var(--t-14);
+  font-weight: 700;
+}
+.kind > span:first-child {
+  padding: 1px 6px;
+  background: var(--ink);
+  color: var(--paper);
+  font-stretch: var(--stretch-label);
+}
+.offer .kind > span:first-child { background: var(--pen); }
+.subject { color: var(--ink-soft); font-weight: 600; }
+
+.title {
+  font-size: var(--t-28);
+  margin-bottom: var(--s-4);
+  hyphens: auto;
+}
+.request .title {
+  /* Escrito a mano en el cuaderno: más suelto, sin mayúsculas forzadas. */
+  font-stretch: 80%;
+  font-weight: 750;
+  font-size: var(--t-23);
+  line-height: 1.12;
+}
+
+.facts {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  font-size: var(--t-14);
+}
+.facts div { display: grid; grid-template-columns: 6.5em 1fr; gap: var(--s-2); }
+.facts dt { color: var(--ink-soft); }
+.facts dd { margin: 0; font-weight: 600; }
+.price { font-variant-numeric: tabular-nums; }
+
+.author {
+  margin-top: var(--s-4);
+  font-size: var(--t-14);
+  font-weight: 600;
+}
+.author span { font-weight: 400; color: var(--ink-soft); }
+
+.caption {
+  margin-top: var(--s-2);
+  font-size: var(--t-12);
+  font-weight: 600;
+  color: var(--ink-soft);
+  text-align: center;
+}
+
+/* Variantes */
+.detail { --flyer-pad: var(--s-6); }
+.detail .title { font-size: clamp(var(--t-28), 4.5vw, var(--t-48)); }
+.request.detail .title { font-size: clamp(var(--t-23), 3.6vw, var(--t-36)); }
+.detail .facts { font-size: var(--t-16); }
+
+.preview { pointer-events: none; }
