@@ -69,15 +69,18 @@ def complete_sign_up(*, sign_up_token: str, full_name: str, faculty: str | None,
 
 def verify_google_credential(credential: str) -> tuple[str, str]:
     """Verifica la firma del ID token con las llaves públicas de Google."""
-    if not settings.GOOGLE_CLIENT_ID:
+    client_ids = settings.GOOGLE_CLIENT_IDS
+    if not client_ids:
         raise DomainError('GOOGLE_DISABLED', 'El ingreso con Google no está configurado en el servidor.',
                           status.HTTP_503_SERVICE_UNAVAILABLE)
     from google.auth.transport import requests as google_requests
     from google.oauth2 import id_token
 
     try:
-        claims = id_token.verify_oauth2_token(credential, google_requests.Request(), settings.GOOGLE_CLIENT_ID)
+        claims = id_token.verify_oauth2_token(credential, google_requests.Request())
     except ValueError:
+        raise DomainError('BAD_TOKEN', 'Google no devolvió una sesión válida. Intenta de nuevo.')
+    if claims.get('aud') not in client_ids:
         raise DomainError('BAD_TOKEN', 'Google no devolvió una sesión válida. Intenta de nuevo.')
     if claims.get('hd') != settings.INSTITUTIONAL_DOMAIN or not claims.get('email_verified'):
         raise DomainError('EMAIL_DOMAIN', 'Ingresa con tu correo @unal.edu.co.')

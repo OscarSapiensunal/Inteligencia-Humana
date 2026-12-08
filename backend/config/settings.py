@@ -105,7 +105,7 @@ SIMPLE_JWT = {
 CORS_ALLOWED_ORIGINS = [o for o in os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173').split(',') if o]
 
 ALLOW_EMAIL_LOGIN = env_bool('ALLOW_EMAIL_LOGIN', DEBUG)
-GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
+GOOGLE_CLIENT_IDS = [c.strip() for c in os.getenv('GOOGLE_CLIENT_ID', '').split(',') if c.strip()]
 INSTITUTIONAL_DOMAIN = 'unal.edu.co'
 
 if not DEBUG:
