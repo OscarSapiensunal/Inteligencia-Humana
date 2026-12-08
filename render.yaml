@@ -1,0 +1,32 @@
+# Blueprint de Render: backend Django en el plan gratuito.
+# Sincroniza con Render: New → Blueprint → elige este repositorio.
+services:
+  - type: web
+    name: inteligencia-humana-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
+    startCommand: python manage.py migrate --noinput && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    healthCheckPath: /api/posts/
+    envVars:
+      - key: DEBUG
+        value: "false"
+      - key: ALLOW_EMAIL_LOGIN
+        value: "false"
+      - key: PYTHON_VERSION
+        value: 3.12.7
+      - key: ALLOWED_HOSTS
+        value: .onrender.com
+      - key: CORS_ALLOWED_ORIGINS
+        value: https://camilog3.github.io
+      - key: CSRF_TRUSTED_ORIGINS
+        value: https://camilog3.github.io
+      - key: SECRET_KEY
+        generateValue: true
+      # Cadena de conexión de Neon (con sslmode=require). Se escribe en el panel de Render.
+      - key: DATABASE_URL
+        sync: false
+      # ID de cliente OAuth de Google. Se escribe en el panel de Render.
+      - key: GOOGLE_CLIENT_ID
+        sync: false

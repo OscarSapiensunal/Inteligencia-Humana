@@ -15,6 +15,7 @@ def env_bool(name: str, default: bool = False) -> bool:
 DEBUG = env_bool('DEBUG', True)
 SECRET_KEY = os.getenv('SECRET_KEY', 'solo-para-desarrollo-local-no-usar-en-produccion')
 ALLOWED_HOSTS = os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',')
+CSRF_TRUSTED_ORIGINS = [o.strip() for o in os.getenv('CSRF_TRUSTED_ORIGINS', '').split(',') if o.strip()]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -33,6 +34,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
@@ -55,7 +57,16 @@ TEMPLATES = [{
     ]},
 }]
 
-if os.getenv('DB_ENGINE', 'mysql') == 'sqlite':
+if os.getenv('DATABASE_URL'):
+    import dj_database_url
+    # conn_max_age=0: el pooler de Neon cierra conexiones inactivas; los health checks evitan usarlas.
+    DATABASES = {'default': dj_database_url.parse(
+        os.environ['DATABASE_URL'],
+        conn_max_age=0,
+        conn_health_checks=True,
+        ssl_require=True,
+    )}
+elif os.getenv('DB_ENGINE', 'mysql') == 'sqlite':
     DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}
 else:
     import pymysql  # Driver en Python puro: no hay que compilar nada en Windows ni macOS.
@@ -78,6 +89,7 @@ TIME_ZONE = 'America/Bogota'
 USE_I18N = True
 USE_TZ = True
 STATIC_URL = 'static/'
+STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework_simplejwt.authentication.JWTAuthentication'],
@@ -95,3 +107,9 @@ CORS_ALLOWED_ORIGINS = [o for o in os.getenv('CORS_ALLOWED_ORIGINS', 'http://loc
 ALLOW_EMAIL_LOGIN = env_bool('ALLOW_EMAIL_LOGIN', DEBUG)
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID', '')
 INSTITUTIONAL_DOMAIN = 'unal.edu.co'
+
+if not DEBUG:
+    # Render termina TLS en su proxy y reenvía el esquema original en este header.
+    SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
