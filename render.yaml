@@ -27,9 +27,10 @@ services:
       # Cadena de conexión de Neon (con sslmode=require). Se escribe en el panel de Render.
       - key: DATABASE_URL
         sync: false
-      # ID de cliente OAuth de Google. Se escribe en el panel de Render.
+      # IDs de cliente OAuth de Google, separados por coma. El nuevo va primero;
+      # el anterior se mantiene para no invalidar sesiones del cliente viejo.
       - key: GOOGLE_CLIENT_ID
-        sync: false
+        value: 936635710364-lnr8vur40t0gnpkfp0hhjllp65ab3j7b.apps.googleusercontent.com,1081713831086-2q8i5sepa89m5msqih7g7cv093dplhe8.apps.googleusercontent.com
 
   - type: web
     name: inteligencia-humana
@@ -45,4 +46,4 @@ services:
       - key: VITE_API_URL
         value: https://inteligencia-humana-api.onrender.com/api
       - key: VITE_GOOGLE_CLIENT_ID
-        value: 1081713831086-2q8i5sepa89m5msqih7g7cv093dplhe8.apps.googleusercontent.com
+        value: 936635710364-lnr8vur40t0gnpkfp0hhjllp65ab3j7b.apps.googleusercontent.com
