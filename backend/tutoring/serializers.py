@@ -101,3 +101,10 @@ class SessionViewSerializer(serializers.ModelSerializer):
         others = [p for p in obj.participants.all() if p.account_id != me.account_id
                   and (me.role == SessionParticipant.Role.TUTOR or p.role == SessionParticipant.Role.TUTOR)]
         return [{**PublicAccountSerializer(p.account).data, 'institutional_email': p.account.email} for p in others]
+
+
+class SyntheticDataSerializer(serializers.Serializer):
+    """Estado de los datos demo. `enabled` es el único campo que se escribe (PATCH)."""
+    enabled = serializers.BooleanField()
+    demo_accounts = serializers.IntegerField(read_only=True)
+    demo_posts = serializers.IntegerField(read_only=True)

@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from accounts.models import Account, AvailabilitySlot, TutorProfile
 from catalog.models import Subject
-from tutoring import services
+from tutoring import services, synthetic
 from tutoring.models import Post
 
 PEOPLE = [
@@ -40,7 +40,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         call_command('loaddata', 'catalog', verbosity=0)
-        Account.objects.filter(email__startswith='demo.').delete()
+        synthetic.disable()
         subject = {s.name: s for s in Subject.objects.all()}
         people = {}
         for user, name, faculty, bio, subjects in PEOPLE:

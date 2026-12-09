@@ -1,7 +1,9 @@
 /**
  * Adaptador HTTP de los puertos contra la API de Django (rutas en backend/accounts, catalog y tutoring: urls.py).
  */
-import type { Account, PostResponseView, PostView, PublicAccount, SessionView, TutorCard, TutorProfile } from '@/domain/types';
+import type {
+  Account, PostResponseView, PostView, PublicAccount, SessionView, SyntheticDataStatus, TutorCard, TutorProfile,
+} from '@/domain/types';
 import type { DataRepositories, SignInResult } from '@/domain/ports';
 import { toDate, type DirectRequestDraft } from '@/domain/rules';
 import { createHttpClient, tokens } from './httpClient';
@@ -80,6 +82,10 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
       searchTutors: (f = {}) => http.get<TutorCard[]>(`/tutors/${qs(f)}`),
       saveTutorProfile: (_a, profile) => http.put<Account>('/accounts/me/tutor-profile/', profile),
       setActiveRole: (_a, role) => http.patch<Account>('/accounts/me/', { activeRole: role }),
+    },
+    admin: {
+      syntheticData: () => http.get<SyntheticDataStatus>('/admin/synthetic-data/'),
+      setSyntheticDataEnabled: (enabled) => http.patch<SyntheticDataStatus>('/admin/synthetic-data/', { enabled }),
     },
   };
 }

@@ -6,10 +6,10 @@ from .models import Account, AvailabilitySlot, TutorProfile
 
 @admin.register(Account)
 class AccountAdmin(UserAdmin):
-    list_display = ['email', 'full_name', 'faculty', 'active_role', 'is_active']
+    list_display = ['email', 'full_name', 'faculty', 'active_role', 'is_active', 'is_admin']
     search_fields = ['email', 'full_name']
     fieldsets = UserAdmin.fieldsets + (
-        ('Plataforma', {'fields': ['full_name', 'faculty', 'active_role', 'interest_categories', 'data_consent_at']}),
+        ('Plataforma', {'fields': ['full_name', 'faculty', 'active_role', 'interest_categories', 'data_consent_at', 'is_admin']}),
     )
 
 

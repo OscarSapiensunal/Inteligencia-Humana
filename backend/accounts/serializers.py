@@ -63,11 +63,12 @@ class AccountSerializer(serializers.ModelSerializer):
         source='interest_categories', queryset=Category.objects.all(), many=True, required=False)
     tutor_profile = serializers.SerializerMethodField()
     created_at = serializers.DateTimeField(source='date_joined', read_only=True)
+    is_admin = serializers.BooleanField(read_only=True)
 
     class Meta:
         model = Account
         fields = ['id', 'full_name', 'institutional_email', 'faculty', 'active_role',
-                  'interest_category_ids', 'tutor_profile', 'created_at']
+                  'interest_category_ids', 'tutor_profile', 'created_at', 'is_admin']
 
     def get_tutor_profile(self, obj):
         profile = getattr(obj, 'tutor_profile', None)

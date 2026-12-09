@@ -5,7 +5,7 @@
  */
 import type {
   Account, ID, Post, PostFilters, PostResponseView, PostView, PublicAccount,
-  SessionView, TutorCard, TutoringSession,
+  SessionView, SyntheticDataStatus, TutorCard, TutoringSession,
 } from '@/domain/types';
 import type { DataRepositories, SignInResult, SignUpInput } from '@/domain/ports';
 import {
@@ -123,8 +123,30 @@ export function createMockRepositories(): DataRepositories {
   };
 
   const toTutorCard = (a: Account): TutorCard => ({ ...toPublic(a), tutorProfile: a.tutorProfile! });
+  /** Solo en memoria: el interruptor no sobrevive a recargar la página, y los datos de ejemplo siguen visibles. */
+  let syntheticEnabled = true;
+  const syntheticStatus = (): SyntheticDataStatus => ({
+    enabled: syntheticEnabled,
+    demoAccounts: syntheticEnabled ? SEED_ACCOUNT_IDS.size : 0,
+    demoPosts: syntheticEnabled ? db.posts.filter((p) => SEED_ACCOUNT_IDS.has(p.authorId)).length : 0,
+  });
+  const assertAdmin = () => {
+    const me = db.currentAccountId ? db.accounts.find((a) => a.id === db.currentAccountId) : undefined;
+    if (!me?.isAdmin) throw new DomainError('FORBIDDEN', 'Solo administradores pueden cambiar los datos de prueba.');
+  };
 
   return {
+    admin: {
+      async syntheticData() {
+        assertAdmin();
+        return delay(syntheticStatus());
+      },
+      async setSyntheticDataEnabled(enabled) {
+        assertAdmin();
+        syntheticEnabled = enabled;
+        return delay(syntheticStatus());
+      },
+    },
     auth: {
       async currentAccount() {
         return delay(db.currentAccountId ? account(db.currentAccountId) : null);
@@ -156,7 +178,7 @@ export function createMockRepositories(): DataRepositories {
         const a: Account = {
           id: nextId('a'), fullName: input.fullName.trim() || pending.fullName, institutionalEmail: pending.email,
           faculty: input.faculty, activeRole: 'LEARNER', interestCategoryIds: input.interestCategoryIds,
-          createdAt: now(),
+          createdAt: now(), isAdmin: false,
         };
         db.accounts.push(a);
         pendingSignUps.delete(input.signUpToken);

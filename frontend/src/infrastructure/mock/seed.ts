@@ -65,37 +65,37 @@ export function buildSeed(): MockDb {
       id: 'a-valeria', fullName: 'Valeria Rojas Peña', institutionalEmail: DEMO_EMAIL,
       faculty: 'Ingeniería', activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-art'],
       tutorProfile: tutor('a-valeria', 'Monitora de Programación de Computadores. Explico con ejercicios cortos y mucho papel.', ['s-prog', 's-alg-lin']),
-      createdAt: now,
+      createdAt: now, isAdmin: false,
     },
     {
       id: 'a-julian', fullName: 'Julián Castaño', institutionalEmail: 'jcastano@unal.edu.co',
       faculty: 'Ciencias', activeRole: 'TUTOR', interestCategoryIds: ['c-aca'],
       tutorProfile: tutor('a-julian', 'Estudiante de Matemáticas, noveno semestre. Tres semestres como monitor de Cálculo.', ['s-calc-dif', 's-calc-int', 's-alg-lin']),
-      createdAt: now,
+      createdAt: now, isAdmin: false,
     },
     {
       id: 'a-mariana', fullName: 'Mariana Ospina', institutionalEmail: 'mospina@unal.edu.co',
       faculty: 'Artes', activeRole: 'TUTOR', interestCategoryIds: ['c-art'],
       tutorProfile: tutor('a-mariana', 'Música, énfasis en guitarra. Toco en la estudiantina de la facultad.', ['s-guitarra']),
-      createdAt: now,
+      createdAt: now, isAdmin: false,
     },
     {
       id: 'a-andres', fullName: 'Andrés Quintero', institutionalEmail: 'aquintero@unal.edu.co',
-      faculty: 'Ingeniería', activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-dep'], createdAt: now,
+      faculty: 'Ingeniería', activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-dep'], createdAt: now, isAdmin: false,
     },
     {
       id: 'a-laura', fullName: 'Laura Benítez', institutionalEmail: 'lbenitez@unal.edu.co',
-      faculty: 'Ciencias Humanas', activeRole: 'LEARNER', interestCategoryIds: ['c-aca'], createdAt: now,
+      faculty: 'Ciencias Humanas', activeRole: 'LEARNER', interestCategoryIds: ['c-aca'], createdAt: now, isAdmin: false,
     },
     {
       id: 'a-sebastian', fullName: 'Sebastián Mora', institutionalEmail: 'smora@unal.edu.co',
       faculty: 'Ciencias', activeRole: 'TUTOR', interestCategoryIds: ['c-aca', 'c-dep'],
       tutorProfile: tutor('a-sebastian', 'Físico en formación. Me gusta resolver parciales viejos contigo.', ['s-fis-mec', 's-estad', 's-ajedrez']),
-      createdAt: now,
+      createdAt: now, isAdmin: false,
     },
     {
       id: 'a-camila', fullName: 'Camila Herrera', institutionalEmail: 'cherrera@unal.edu.co',
-      faculty: 'Ciencias Económicas', activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-art'], createdAt: now,
+      faculty: 'Ciencias Económicas', activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-art'], createdAt: now, isAdmin: false,
     },
   ];
 

@@ -48,6 +48,7 @@ export function AppLayout() {
               </NavLink>
             ) : null}
             {account ? <NavLink to="/perfil">Perfil</NavLink> : null}
+            {account?.isAdmin ? <NavLink to="/admin">Admin</NavLink> : null}
           </nav>
 
           <div className={s.actions}>

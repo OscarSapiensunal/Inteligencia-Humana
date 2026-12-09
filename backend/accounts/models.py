@@ -21,6 +21,7 @@ class Account(AbstractUser):
     active_role = models.CharField(max_length=7, choices=Role.choices, default=Role.LEARNER)
     interest_categories = models.ManyToManyField(Category, blank=True)
     data_consent_at = models.DateTimeField(null=True, blank=True)  # Ley 1581 de 2012
+    is_admin = models.BooleanField(default=False, help_text='Puede activar datos sintéticos y otras tareas de administración.')
 
     class Meta:
         verbose_name = 'cuenta'

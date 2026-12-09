@@ -5,7 +5,7 @@
  */
 import type {
   Account, Category, ID, PostFilters, PostResponseView, PostView,
-  SessionView, Subject, TutorCard, TutorFilters, TutorProfile, PublicAccount,
+  SessionView, Subject, SyntheticDataStatus, TutorCard, TutorFilters, TutorProfile, PublicAccount,
 } from './types';
 import type { DirectRequestDraft, PostDraft } from './rules';
 import type { CalendarEvent } from './calendar';
@@ -97,12 +97,20 @@ export interface ProfileRepository {
   setActiveRole(accountId: ID, role: Account['activeRole']): Promise<Account>;
 }
 
+export interface AdminRepository {
+  /** Solo cuentas con isAdmin; el resto recibe 403. */
+  syntheticData(): Promise<SyntheticDataStatus>;
+  /** Activa (carga datos demo) o desactiva (borra las cuentas demo.*). Idempotente. */
+  setSyntheticDataEnabled(enabled: boolean): Promise<SyntheticDataStatus>;
+}
+
 export interface Repositories {
   auth: AuthRepository;
   catalog: CatalogRepository;
   posts: PostRepository;
   sessions: SessionRepository;
   profiles: ProfileRepository;
+  admin: AdminRepository;
   /** Servicios externos: viven aquí para inyectarlos igual que los repositorios. */
   identity: IdentityProvider;
   calendar: CalendarPort;

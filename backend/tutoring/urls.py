@@ -1,6 +1,6 @@
 from django.urls import path
 
-from . import views
+from . import admin_views, views
 
 urlpatterns = [
     path('posts/', views.PostList.as_view()),
@@ -15,4 +15,5 @@ urlpatterns = [
     path('requests/incoming/', views.IncomingRequests.as_view()),
     path('sessions/mine/', views.MySessions.as_view()),
     path('sessions/<int:pk>/cancel/', views.SessionCancel.as_view()),
+    path('admin/synthetic-data/', admin_views.SyntheticData.as_view()),
 ]

@@ -46,6 +46,15 @@ export interface Account {
   interestCategoryIds: ID[];
   tutorProfile?: TutorProfile;
   createdAt: ISODateTime;
+  /** Puede administrar la plataforma (sección /admin). Solo lectura desde el front. */
+  isAdmin: boolean;
+}
+
+/** Estado de los datos sintéticos de prueba (cuentas demo.* y sus publicaciones). */
+export interface SyntheticDataStatus {
+  enabled: boolean;
+  demoAccounts: number;
+  demoPosts: number;
 }
 
 /** Vista pública reducida de una cuenta (lo que otros usuarios ven). */
