@@ -33,7 +33,7 @@ services:
       # IDs de cliente OAuth de Google, separados por coma. El nuevo va primero;
       # el anterior se mantiene para no invalidar sesiones del cliente viejo.
       - key: GOOGLE_CLIENT_ID
-        value: 936635710364-lnr8vur40t0gnpkfp0hhjllp65ab3j7b.apps.googleusercontent.com,1081713831086-2q8i5sepa89m5msqih7g7cv093dplhe8.apps.googleusercontent.com
+        value: 936635710364-lnr8vur40t0gnpkfp0hhjllp65ab3j7b.apps.googleusercontent.com,1081713831086-2q8i5sepa89m5msqih7g7cv093dplhe8.apps.googleusercontent.com,936635710364-tjbr0f5nskl69v5977e1o6tibbr628ri.apps.googleusercontent.com
 
   - type: web
     name: inteligencia-humana
