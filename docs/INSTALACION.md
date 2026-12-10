@@ -123,7 +123,7 @@ copy .env.example .env
 python manage.py migrate
 ```
 
-**3.5 Cargar datos de ejemplo** (materias, 6 cuentas `demo.*@unal.edu.co` y algunas publicaciones):
+**3.5 Cargar datos de ejemplo** (materias, 12 cuentas `demo.*@unal.edu.co` y 19 publicaciones de ejemplo):
 
 ```bash
 python manage.py seed_demo

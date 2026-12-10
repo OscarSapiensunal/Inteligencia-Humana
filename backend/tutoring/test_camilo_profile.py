@@ -61,10 +61,10 @@ class CamiloProfileTests(APITestCase):
                                      starts_at__gt=timezone.now())
         self.assertEqual(offers.count(), 1)
 
-    def test_two_completed_sessions_as_tutor_with_demo_learners(self):
+    def test_four_completed_sessions_as_tutor_with_demo_learners(self):
         synthetic.enable()
         sessions = list(self.completed_as(SessionParticipant.Role.TUTOR))
-        self.assertEqual(len(sessions), 2)
+        self.assertEqual(len(sessions), 4)
         for session in sessions:
             learners = session.participants.exclude(account=self.camilo)
             self.assertTrue(learners.exists())
@@ -95,6 +95,29 @@ class CamiloProfileTests(APITestCase):
         synthetic.enable()
         received = PostResponse.objects.filter(post__author=self.camilo, status=PostResponse.Status.PENDING)
         self.assertTrue(received.exists())
+
+    def test_two_open_posts_of_his_own(self):
+        synthetic.enable()
+        open_posts = Post.objects.filter(author=self.camilo, status=Post.Status.OPEN)
+        self.assertEqual(open_posts.count(), 2)
+        self.assertTrue(all(p.starts_at > timezone.now() for p in open_posts))
+
+    def test_two_to_three_scheduled_sessions_as_tutor_or_learner(self):
+        synthetic.enable()
+        scheduled = TutoringSession.objects.filter(status=TutoringSession.Status.SCHEDULED,
+                                                   participants__account=self.camilo)
+        self.assertTrue(2 <= scheduled.count() <= 3)
+        self.assertTrue(self.scheduled_as(SessionParticipant.Role.LEARNER).exists())
+
+    def test_several_own_pending_applications(self):
+        synthetic.enable()
+        pending = PostResponse.objects.filter(responder=self.camilo, status=PostResponse.Status.PENDING)
+        self.assertGreaterEqual(pending.count(), 2)
+
+    def test_two_pending_applications_received_on_his_request(self):
+        synthetic.enable()
+        request = Post.objects.get(author=self.camilo, type=Post.Type.REQUEST, status=Post.Status.OPEN)
+        self.assertEqual(request.responses.filter(status=PostResponse.Status.PENDING).count(), 2)
 
     def test_direct_requests_both_pending_and_accepted(self):
         synthetic.enable()

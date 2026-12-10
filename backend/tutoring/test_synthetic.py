@@ -12,10 +12,11 @@ from tutoring.models import Post
 from . import synthetic
 
 URL = '/api/admin/synthetic-data/'
-# Publicaciones demo de seed_demo sin la cuenta real de Camilo: 5 de la cartelera general y 6 de Valeria
-# (2 pasadas, 1 abierta, 1 directa aceptada, 1 solicitud abierta propia y 1 directa pendiente recibida).
-# Con Camilo, se suman 2 solicitudes directas demo que apuntan a él (ver test_camilo_profile).
-DEMO_POSTS = 11
+# Publicaciones demo de seed_demo sin la cuenta real de Camilo. Son 19: 11 de la cartelera general, 6 de Valeria
+# (4 realizadas, 1 abierta y 1 solicitud abierta propia), más 2 solicitudes directas de Andrés y Laura hacia Valeria.
+# Con Camilo se suman 2 solicitudes directas que apuntan a él (ver test_seed_volume y test_camilo_profile).
+DEMO_ACCOUNTS = 12
+DEMO_POSTS = 19
 
 
 class SyntheticDataTests(APITestCase):
@@ -42,14 +43,14 @@ class SyntheticDataTests(APITestCase):
     def test_admin_enables_and_demo_data_appears(self):
         r = self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': 6, 'demo_posts': DEMO_POSTS})
+        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': DEMO_ACCOUNTS, 'demo_posts': DEMO_POSTS})
         self.assertEqual(self.as_user(self.admin).get(URL).data['enabled'], True)
         self.assertTrue(Post.objects.filter(author__email__startswith='demo.').exists())
 
     def test_enabling_twice_does_not_duplicate(self):
         self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')
         r = self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')
-        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': 6, 'demo_posts': DEMO_POSTS})
+        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': DEMO_ACCOUNTS, 'demo_posts': DEMO_POSTS})
 
     def test_admin_disables_and_real_accounts_survive(self):
         self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')

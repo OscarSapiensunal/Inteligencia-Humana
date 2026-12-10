@@ -18,6 +18,9 @@ VALERIA_EMAIL = 'demo.vrojas@unal.edu.co'
 class ValeriaDemoProfileTests(APITestCase):
     @classmethod
     def setUpTestData(cls):
+        # Con la cuenta real de Camilo presente, el seed también cruza su historial con el de Valeria.
+        Account.objects.create(username=synthetic.CAMILO_EMAIL, email=synthetic.CAMILO_EMAIL,
+                               full_name='Camilo', is_admin=True)
         synthetic.enable()
         cls.valeria = Account.objects.get(email=VALERIA_EMAIL)
 
@@ -41,48 +44,52 @@ class ValeriaDemoProfileTests(APITestCase):
         days = {s['starts_at'][:10] for s in profile['availability']}
         self.assertGreaterEqual(len(days), 3)
 
-    def test_two_completed_sessions_with_demo_learners(self):
-        completed = [s for s in self.sessions() if s['status'] == 'COMPLETED']
-        self.assertEqual(len(completed), 2)
-        for session in completed:
-            self.assertEqual(session['my_role'], 'TUTOR')
+    def test_four_completed_sessions_as_tutor_with_demo_learners(self):
+        as_tutor = [s for s in self.sessions() if s['status'] == 'COMPLETED' and s['my_role'] == 'TUTOR']
+        self.assertEqual(len(as_tutor), 4)
+        for session in as_tutor:
             self.assertEqual(session['post']['author_id'], str(self.valeria.pk))
             self.assertEqual(session['post']['status'], 'FULL')
-            learners = [c for c in session['counterparts']]
-            self.assertTrue(learners)
-            for learner in learners:
+            self.assertTrue(session['counterparts'])
+            for learner in session['counterparts']:
                 self.assertTrue(learner['institutional_email'].startswith('demo.'))
 
-        # Los aprendices de las sesiones pasadas quedan como LEARNER en la base.
-        db_sessions = TutoringSession.objects.filter(status=TutoringSession.Status.COMPLETED,
-                                                     participants__account=self.valeria)
-        self.assertEqual(db_sessions.count(), 2)
-        for session in db_sessions:
-            roles = dict(SessionParticipant.objects.filter(session=session).values_list('account__email', 'role'))
-            self.assertEqual(roles[VALERIA_EMAIL], SessionParticipant.Role.TUTOR)
-            self.assertTrue(all(r == SessionParticipant.Role.LEARNER for e, r in roles.items() if e != VALERIA_EMAIL))
+    def test_one_completed_session_as_learner_with_camilo_as_tutor(self):
+        as_learner = [s for s in self.sessions() if s['status'] == 'COMPLETED' and s['my_role'] == 'LEARNER']
+        self.assertEqual(len(as_learner), 1)
+        camilo = Account.objects.get(email=synthetic.CAMILO_EMAIL)
+        self.assertEqual(as_learner[0]['post']['author_id'], str(camilo.pk))
 
-    def test_one_scheduled_future_session_as_tutor(self):
+    def test_completed_roles_in_database(self):
+        completed = TutoringSession.objects.filter(status=TutoringSession.Status.COMPLETED,
+                                                   participants__account=self.valeria)
+        roles = [SessionParticipant.objects.get(session=s, account=self.valeria).role for s in completed]
+        self.assertEqual(roles.count(SessionParticipant.Role.TUTOR), 4)
+        self.assertEqual(roles.count(SessionParticipant.Role.LEARNER), 1)
+
+    def test_two_scheduled_future_sessions_as_tutor(self):
         scheduled = [s for s in self.sessions() if s['status'] == 'SCHEDULED' and s['my_role'] == 'TUTOR']
-        self.assertEqual(len(scheduled), 1)
-        self.assertGreater(datetime.fromisoformat(scheduled[0]['post']['starts_at']), timezone.now())
+        self.assertEqual(len(scheduled), 2)
+        for session in scheduled:
+            self.assertGreater(datetime.fromisoformat(session['post']['starts_at']), timezone.now())
 
-    def test_scheduled_session_as_learner_with_a_demo_tutor(self):
+    def test_two_scheduled_sessions_as_learner_with_demo_tutors(self):
         learning = [s for s in self.sessions() if s['status'] == 'SCHEDULED' and s['my_role'] == 'LEARNER']
-        self.assertEqual(len(learning), 1)
-        self.assertTrue(learning[0]['counterparts'])
-        for tutor in learning[0]['counterparts']:
-            self.assertTrue(tutor['institutional_email'].startswith('demo.'))
+        self.assertEqual(len(learning), 2)
+        for session in learning:
+            self.assertTrue(session['counterparts'])
+            for tutor in session['counterparts']:
+                self.assertTrue(tutor['institutional_email'].startswith('demo.'))
 
     def test_pending_application_by_valeria_on_a_demo_request(self):
         pending = PostResponse.objects.filter(responder=self.valeria, status=PostResponse.Status.PENDING,
                                               post__type=Post.Type.REQUEST, post__author__email__startswith='demo.')
         self.assertTrue(pending.exists())
 
-    def test_pending_application_received_on_her_open_request(self):
+    def test_pending_applications_received_on_her_open_request(self):
         received = PostResponse.objects.filter(post__author=self.valeria, post__type=Post.Type.REQUEST,
                                                post__status=Post.Status.OPEN, status=PostResponse.Status.PENDING)
-        self.assertEqual(received.count(), 1)
+        self.assertEqual(received.count(), 2)  # Julián y Camilo
 
     def test_direct_requests_received_one_pending_one_accepted(self):
         profile = self.valeria.tutor_profile
@@ -93,12 +100,14 @@ class ValeriaDemoProfileTests(APITestCase):
         self.assertTrue(profile.subjects.filter(pk=post.subject_id).exists())
         self.assertTrue(profile.availability.filter(starts_at__lte=post.starts_at, ends_at__gte=post.ends_at).exists())
 
-    def test_open_future_offer_is_on_the_board(self):
+    def test_open_future_offer_is_on_the_board_with_a_partial_seat_taken(self):
         offers = self.client.get('/api/posts/', {'type': 'OFFER'}).data
         mine = [p for p in offers if p['author_id'] == str(self.valeria.pk)]
         self.assertEqual(len(mine), 1)
         self.assertEqual(mine[0]['status'], Post.Status.OPEN)
-        self.assertEqual(mine[0]['response_count'], 0)
+        self.assertEqual(mine[0]['response_count'], 1)
+        post = Post.objects.get(author=self.valeria, type=Post.Type.OFFER, status=Post.Status.OPEN)
+        self.assertLess(post.responses.filter(status=PostResponse.Status.ACCEPTED).count(), post.capacity)
 
     def test_valeria_appears_in_tutor_search(self):
         self.client.force_authenticate(None)
@@ -116,7 +125,14 @@ class ValeriaDemoProfileTests(APITestCase):
         self.assertFalse(Post.objects.filter(author__email__startswith='demo.').exists())
 
     def test_enabling_again_is_idempotent_for_valeria(self):
+        def snapshot():
+            return {
+                'accounts': Account.objects.filter(email=VALERIA_EMAIL).count(),
+                'posts': Post.objects.filter(author__email=VALERIA_EMAIL).count(),
+                'responses': PostResponse.objects.filter(responder__email=VALERIA_EMAIL).count(),
+                'sessions': TutoringSession.objects.filter(participants__account__email=VALERIA_EMAIL).count(),
+            }
+        first = snapshot()
         synthetic.enable()
-        synthetic.enable()
-        self.assertEqual(Account.objects.filter(email=VALERIA_EMAIL).count(), 1)
-        self.assertEqual(TutoringSession.objects.filter(participants__account__email=VALERIA_EMAIL).count(), 4)
+        self.assertEqual(snapshot(), first)
+        self.assertEqual(first['accounts'], 1)
