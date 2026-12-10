@@ -1,20 +1,25 @@
+import { lazy } from 'react';
 import { createBrowserRouter, RouterProvider } from 'react-router-dom';
 import { RepositoriesProvider } from '@/application/RepositoriesContext';
 import { SessionProvider } from '@/application/SessionContext';
 import { repositories } from '@/infrastructure/container';
 import { AppLayout } from '@/ui/layout/AppLayout';
 import { RequireAuth } from '@/ui/layout/RequireAuth';
+// La portada se carga con la app: es la primera pantalla, y en diferido añadiría un viaje de red.
 import { LandingPage } from '@/ui/pages/LandingPage';
-import { BoardPage } from '@/ui/pages/BoardPage';
-import { PostDetailPage } from '@/ui/pages/PostDetailPage';
-import { PublishPage } from '@/ui/pages/PublishPage';
-import { MySessionsPage } from '@/ui/pages/MySessionsPage';
-import { ProfilePage } from '@/ui/pages/ProfilePage';
-import { AdminPage } from '@/ui/pages/AdminPage';
-import { LoginPage, RegisterPage } from '@/ui/pages/AuthPages';
-import { NotFoundPage } from '@/ui/pages/NotFoundPage';
-import { TutorsPage } from '@/ui/pages/TutorsPage';
-import { TutorProfilePage } from '@/ui/pages/TutorProfilePage';
+
+// Cada página es un fragmento aparte de JavaScript: se descarga al entrar a la ruta.
+const BoardPage = lazy(() => import('@/ui/pages/BoardPage').then((m) => ({ default: m.BoardPage })));
+const PostDetailPage = lazy(() => import('@/ui/pages/PostDetailPage').then((m) => ({ default: m.PostDetailPage })));
+const PublishPage = lazy(() => import('@/ui/pages/PublishPage').then((m) => ({ default: m.PublishPage })));
+const MySessionsPage = lazy(() => import('@/ui/pages/MySessionsPage').then((m) => ({ default: m.MySessionsPage })));
+const ProfilePage = lazy(() => import('@/ui/pages/ProfilePage').then((m) => ({ default: m.ProfilePage })));
+const AdminPage = lazy(() => import('@/ui/pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const LoginPage = lazy(() => import('@/ui/pages/AuthPages').then((m) => ({ default: m.LoginPage })));
+const RegisterPage = lazy(() => import('@/ui/pages/AuthPages').then((m) => ({ default: m.RegisterPage })));
+const NotFoundPage = lazy(() => import('@/ui/pages/NotFoundPage').then((m) => ({ default: m.NotFoundPage })));
+const TutorsPage = lazy(() => import('@/ui/pages/TutorsPage').then((m) => ({ default: m.TutorsPage })));
+const TutorProfilePage = lazy(() => import('@/ui/pages/TutorProfilePage').then((m) => ({ default: m.TutorProfilePage })));
 
 const router = createBrowserRouter([
   {

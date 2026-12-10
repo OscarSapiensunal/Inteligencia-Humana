@@ -71,6 +71,15 @@ export function LoginPage() {
           <Notice>El ingreso con Google no está configurado en esta versión.</Notice>
         ) : null}
 
+        {demoSignIn ? (
+          <div className={s.demo}>
+            <Button tone="ghost" block disabled={pending}
+              onClick={async () => { if ((await demo.run()).ok) navigate(returnTo, { replace: true }); }}>
+              Entrar como Valeria (demo)
+            </Button>
+            <p>Cuenta de demostración con datos de ejemplo. No da acceso a cuentas reales.</p>
+          </div>
+        ) : null}
         {emailSignIn ? (
           <form className={s.emailForm} onSubmit={onEmail}>
             <TextField label="Correo institucional" type="email" autoComplete="email" value={email}
@@ -87,16 +96,6 @@ export function LoginPage() {
         <p className={s.fine}>
           La primera vez te pediremos autorización para tratar tus datos (Ley 1581 de 2012) y qué te interesa aprender.
         </p>
-
-        {demoSignIn ? (
-          <div className={s.demo}>
-            <p>Modo demostración: los datos viven en este navegador.</p>
-            <Button tone="ghost" size="small" disabled={pending}
-              onClick={async () => { if ((await demo.run()).ok) navigate(returnTo, { replace: true }); }}>
-              Entrar como Valeria (demo)
-            </Button>
-          </div>
-        ) : null}
       </div>
     </div>
   );

@@ -4,8 +4,10 @@ import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction, useAsync } from '@/application/useAsync';
 import type { PostStatus, ResponseStatus, SessionView } from '@/domain/types';
-import { sessionToEvent } from '@/domain/calendar';
+import { isDemoAccount, sessionToEvent } from '@/domain/calendar';
+import { useCalendarAutoSync } from '@/application/useCalendarAutoSync';
 import { CalendarActions, appUrl } from '@/ui/components/CalendarActions';
+import { CalendarAutoSync } from '@/ui/components/CalendarAutoSync';
 import { Button, ButtonLink, Notice } from '@/ui/components/controls';
 import { firstName, formatCOP, formatDay, formatRange, modalityLabel, postTypeLabel } from '@/ui/lib/format';
 import s from './MySessionsPage.module.css';
@@ -19,9 +21,11 @@ const RESPONSE_STATUS: Record<ResponseStatus, string> = {
 
 export function MySessionsPage() {
   const { account } = useSession();
-  const { sessions, posts } = useRepositories();
+  const { sessions, posts, calendar } = useRepositories();
   const id = account!.id;
   const agenda = useAsync(() => sessions.mine(id), [sessions, id]);
+  const autoSync = useCalendarAutoSync(account!, agenda.data, appUrl());
+  const autoPendingIds = new Set(autoSync.plan.create.map((x) => x.id));
   const myPosts = useAsync(() => posts.list({ authorId: id }), [posts, id]);
   const myResponses = useAsync(() => posts.myResponses(id), [posts, id]);
   const incoming = useAsync(() => posts.incoming(id), [posts, id]);
@@ -74,6 +78,9 @@ export function MySessionsPage() {
 
       <section className={s.section} aria-labelledby="agenda">
         <h2 id="agenda" className={s.h2}>Agenda</h2>
+        <div className={s.syncPanel}>
+          <CalendarAutoSync state={autoSync} calendarEnabled={calendar.enabled} accountIsDemo={isDemoAccount(account!)} />
+        </div>
         {agenda.loading && !agenda.data ? <p className={s.muted}>Cargando…</p> : upcoming.length === 0 ? (
           <div className={s.empty}>
             <p>No tienes tutorías agendadas.</p>
@@ -84,7 +91,9 @@ export function MySessionsPage() {
           </div>
         ) : (
           <ol className={s.agenda}>
-            {upcoming.map((x) => <AgendaItem key={x.id} session={x} onChange={agenda.reload} />)}
+            {upcoming.map((x) => (
+              <AgendaItem key={x.id} session={x} onChange={agenda.reload} autoPending={autoSync.enabled && autoPendingIds.has(x.id)} />
+            ))}
           </ol>
         )}
       </section>
@@ -137,7 +146,10 @@ export function MySessionsPage() {
             {past.map((x) => (
               <li key={x.id} className={s.item}>
                 <span className={s.itemTitle}>{x.post.title}</span>
-                <span className={s.meta}>{x.status === 'CANCELLED' ? 'Cancelada' : 'Finalizada'}</span>
+                <span className={s.meta}>
+                  {x.status === 'CANCELLED' ? 'Cancelada' : 'Finalizada'}
+                  {x.status === 'CANCELLED' && calendar.syncedLink(x.id) ? ' · Sigue en tu Google Calendar; se quitará al reconectar' : ''}
+                </span>
               </li>
             ))}
           </ul>
@@ -147,7 +159,7 @@ export function MySessionsPage() {
   );
 }
 
-function AgendaItem({ session, onChange }: { session: SessionView; onChange(): void }) {
+function AgendaItem({ session, onChange, autoPending }: { session: SessionView; onChange(): void; autoPending: boolean }) {
   const { account } = useSession();
   const { sessions, calendar } = useRepositories();
   const cancel = useAction(sessions.cancel);
@@ -176,20 +188,24 @@ function AgendaItem({ session, onChange }: { session: SessionView; onChange(): v
             ...(teaching ? [] : [formatCOP(p.price)]),
           ].join(' · ')}
         </p>
-        <CalendarActions session={session} />
+        {session.counterparts.filter((c) => c.phone).map((c) => (
+          <p key={c.id} className={s.meta}>Teléfono de {firstName(c.fullName)}: <a href={`tel:${c.phone}`}>{c.phone}</a></p>
+        ))}
+        <CalendarActions session={session} autoPending={autoPending} />
         {cancel.error ? <Notice tone="error">{cancel.error}</Notice> : null}
         {asking ? (
           <div className={s.confirm}>
             <p>
               Se avisará a {others.join(', ') || 'los participantes'} y el horario quedará libre.
-              {inCalendar ? ' También se quita de Google Calendar.' : ''}
+              {inCalendar ? (calendar.hasAccess() ? ' También se quita de Google Calendar.' : ' Se quitará de Google Calendar al reconectarlo.') : ''}
             </p>
             <div className={s.row}>
               <Button tone="danger" size="small" disabled={cancel.pending}
                 onClick={async () => {
                   if (!(await cancel.run(account!.id, session.id)).ok) return;
                   if (inCalendar) {
-                    await calendar.removeEvent(sessionToEvent(session, appUrl()), account!.institutionalEmail).catch(() => false);
+                    // Sin permiso vigente no se abre la ventana de Google: queda pendiente de quitar.
+                    await calendar.removeEvent(sessionToEvent(session, appUrl()), account!.institutionalEmail, { silent: true }).catch(() => false);
                   }
                   onChange();
                 }}>

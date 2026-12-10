@@ -7,6 +7,7 @@ Una `Post` cubre los tres caminos de la plataforma:
 """
 from django.conf import settings
 from django.db import models
+from django.db.models import Count, Q
 
 from catalog.models import Subject
 
@@ -105,3 +106,16 @@ class SessionParticipant(models.Model):
     class Meta:
         verbose_name = 'participante'
         constraints = [models.UniqueConstraint(fields=['session', 'account'], name='one_role_per_session')]
+
+
+def completed_as_tutor() -> Count:
+    """Anotación para querysets de Account: tutorías realizadas en las que participó como TUTOR.
+
+    Se usa con `.annotate(completed_tutorings=completed_as_tutor())` para contar en una sola
+    consulta (sin N+1). `distinct=True` evita contar de más si el queryset ya une otras tablas
+    (materias o franjas) antes de anotar.
+    """
+    return Count('participations', distinct=True, filter=Q(
+        participations__role=SessionParticipant.Role.TUTOR,
+        participations__session__status=TutoringSession.Status.COMPLETED,
+    ))

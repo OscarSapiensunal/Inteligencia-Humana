@@ -7,7 +7,11 @@ services:
     plan: free
     rootDir: backend
     buildCommand: pip install -r requirements.txt && python manage.py collectstatic --noinput
-    startCommand: python manage.py migrate --noinput && python manage.py loaddata catalog && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT
+    # Un solo worker con hilos: el caché LocMem vive en la memoria de cada proceso, así que con dos
+    # workers cada uno tendría su propia versión de las listas públicas y la invalidación fallaría
+    # (config/cache.py). Los hilos comparten esa memoria y caben en 512 MB. El timeout da margen al
+    # primer acceso a Neon, que puede tardar en despertar.
+    startCommand: python manage.py migrate --noinput && python manage.py loaddata catalog && gunicorn config.wsgi:application --bind 0.0.0.0:$PORT --workers 1 --worker-class gthread --threads 4 --timeout 60
     healthCheckPath: /api/posts/
     envVars:
       - key: DEBUG
@@ -45,6 +49,12 @@ services:
       - type: rewrite
         source: /*
         destination: /index.html
+    # Los archivos de /assets/ llevan hash en el nombre: cambian de nombre cuando cambia su contenido,
+    # así que pueden cachearse un año. El HTML no lleva este header y conserva su caché corta.
+    headers:
+      - path: /assets/*
+        name: Cache-Control
+        value: public, max-age=31536000, immutable
     envVars:
       - key: VITE_API_URL
         value: https://inteligencia-humana-api.onrender.com/api

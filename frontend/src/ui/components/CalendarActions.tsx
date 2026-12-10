@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction } from '@/application/useAsync';
-import { sessionToEvent } from '@/domain/calendar';
+import { isDemoAccount, sessionToEvent } from '@/domain/calendar';
 import type { CalendarSyncResult } from '@/domain/ports';
 import type { SessionView } from '@/domain/types';
 import { Button, Notice } from './controls';
@@ -16,17 +16,23 @@ function joinNames(names: string[]) {
   return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} y ${names[names.length - 1]}`;
 }
 
-/** Llevar una tutoría agendada al calendario propio e invitar a los demás. */
-export function CalendarActions({ session }: { session: SessionView }) {
+/**
+ * Llevar una tutoría agendada al calendario propio e invitar a los demás.
+ * `autoPending`: la sincronización automática la agregará y aún no lo hizo.
+ */
+export function CalendarActions({ session, autoPending = false }: { session: SessionView; autoPending?: boolean }) {
   const { calendar } = useRepositories();
   const { account } = useSession();
   const event = useMemo(() => sessionToEvent(session, appUrl()), [session]);
-  const [link, setLink] = useState(() => calendar.syncedLink(session.id));
+  // Se lee en cada render: la sincronización automática cambia el enlace sin pasar por este componente.
+  const link = calendar.syncedLink(session.id);
   const [result, setResult] = useState<CalendarSyncResult | null>(null);
   const add = useAction(calendar.addEvent);
   // Solo se nombra a quien de verdad recibe la invitación.
   const names = joinNames(session.counterparts.filter((c) => c.institutionalEmail).map((c) => firstName(c.fullName)));
   const teaching = session.myRole === 'TUTOR';
+  // La cuenta demo no crea eventos ni invita a nadie: solo enlaces y .ics.
+  const usable = calendar.enabled && !isDemoAccount(account!);
 
   const downloadIcs = () => {
     const url = URL.createObjectURL(icsFile(event));
@@ -37,10 +43,10 @@ export function CalendarActions({ session }: { session: SessionView }) {
 
   const sync = async () => {
     const r = await add.run(event, account?.institutionalEmail);
-    if (r.ok) { setResult(r.value); setLink(r.value.link ?? calendar.syncedLink(session.id)); }
+    if (r.ok) setResult(r.value);
   };
 
-  if (!calendar.enabled) {
+  if (!usable) {
     return (
       <div className={s.row}>
         <a className={s.link} href={googleTemplateUrl(event)} target="_blank" rel="noreferrer">Agregar a Google Calendar</a>
@@ -66,7 +72,7 @@ export function CalendarActions({ session }: { session: SessionView }) {
       <div className={s.row}>
         {link ? (
           <>
-            <span className={s.done}>En tu Google Calendar</span>
+            <span className={s.done}>Sincronizada en Google Calendar</span>
             <a className={s.link} href={link} target="_blank" rel="noreferrer">Ver evento</a>
             {teaching ? (
               <button type="button" className={s.link} onClick={sync} disabled={add.pending}>
@@ -75,9 +81,12 @@ export function CalendarActions({ session }: { session: SessionView }) {
             ) : null}
           </>
         ) : (
-          <Button size="small" onClick={sync} disabled={add.pending}>
-            {add.pending ? 'Agregando…' : 'Agregar a Google Calendar'}
-          </Button>
+          <>
+            {autoPending ? <span className={s.pending}>Pendiente de sincronizar</span> : null}
+            <Button size="small" onClick={sync} disabled={add.pending}>
+              {add.pending ? 'Agregando…' : 'Agregar a Google Calendar'}
+            </Button>
+          </>
         )}
         <button type="button" className={s.link} onClick={downloadIcs}>Descargar .ics</button>
       </div>

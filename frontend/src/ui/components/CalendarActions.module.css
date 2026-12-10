@@ -35,3 +35,6 @@
 }
 
 .hint { font-size: var(--t-14); color: var(--ink-soft); }
+
+.pending { font-size: var(--t-14); font-weight: 650; color: var(--ink-soft); }
+.pending::before { content: '○ '; }

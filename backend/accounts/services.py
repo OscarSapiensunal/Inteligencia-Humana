@@ -93,3 +93,25 @@ def verify_google_credential(credential: str) -> tuple[str, str]:
     if claims.get('hd') != settings.INSTITUTIONAL_DOMAIN or not claims.get('email_verified'):
         raise DomainError('EMAIL_DOMAIN', 'Ingresa con tu correo @unal.edu.co.')
     return claims['email'], claims.get('name', '')
+
+
+# Cuenta de demostración que el botón "Entrar como Valeria" usa. Fija: el cliente no elige el correo.
+DEMO_SIGN_IN_EMAIL = 'demo.vrojas@unal.edu.co'
+
+
+def demo_sign_in() -> dict:
+    """Tokens de la cuenta demo de Valeria, solo si los datos sintéticos están activos.
+
+    Nunca toca cuentas reales: el correo es fijo, la cuenta debe empezar con `demo.` y el
+    servidor no acepta ningún correo como parámetro.
+    """
+    from tutoring import synthetic  # import local: accounts no depende de tutoring al cargar
+
+    if not synthetic.is_enabled():
+        raise DomainError('DEMO_DISABLED', 'Los datos de demostración no están activos en este servidor.',
+                          status.HTTP_404_NOT_FOUND)
+    account = Account.objects.filter(email=DEMO_SIGN_IN_EMAIL, is_active=True).first()
+    if account is None or not account.email.startswith(synthetic.DEMO_EMAIL_PREFIX):
+        raise DomainError('DEMO_NOT_FOUND', 'La cuenta de demostración no existe. Activa los datos de prueba.',
+                          status.HTTP_404_NOT_FOUND)
+    return tokens_for(account)

@@ -1,6 +1,7 @@
 """Endpoint de administración de datos sintéticos: /api/admin/synthetic-data/."""
 from datetime import timedelta
 
+from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
@@ -11,10 +12,15 @@ from tutoring.models import Post
 from . import synthetic
 
 URL = '/api/admin/synthetic-data/'
+# Publicaciones demo de seed_demo sin la cuenta real de Camilo: 5 de la cartelera general y 6 de Valeria
+# (2 pasadas, 1 abierta, 1 directa aceptada, 1 solicitud abierta propia y 1 directa pendiente recibida).
+# Con Camilo, se suman 2 solicitudes directas demo que apuntan a él (ver test_camilo_profile).
+DEMO_POSTS = 11
 
 
 class SyntheticDataTests(APITestCase):
     def setUp(self):
+        cache.clear()
         self.admin = Account.objects.create(username='admin@unal.edu.co', email='admin@unal.edu.co',
                                             full_name='Admin', is_admin=True)
         self.real = Account.objects.create(username='real@unal.edu.co', email='real@unal.edu.co',
@@ -36,14 +42,14 @@ class SyntheticDataTests(APITestCase):
     def test_admin_enables_and_demo_data_appears(self):
         r = self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': 6, 'demo_posts': 5})
+        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': 6, 'demo_posts': DEMO_POSTS})
         self.assertEqual(self.as_user(self.admin).get(URL).data['enabled'], True)
         self.assertTrue(Post.objects.filter(author__email__startswith='demo.').exists())
 
     def test_enabling_twice_does_not_duplicate(self):
         self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')
         r = self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')
-        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': 6, 'demo_posts': 5})
+        self.assertEqual(r.data, {'enabled': True, 'demo_accounts': 6, 'demo_posts': DEMO_POSTS})
 
     def test_admin_disables_and_real_accounts_survive(self):
         self.as_user(self.admin).patch(URL, {'enabled': True}, format='json')

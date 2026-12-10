@@ -6,6 +6,7 @@ from . import views
 urlpatterns = [
     path('auth/google/', views.GoogleSignIn.as_view()),
     path('auth/email/', views.EmailSignIn.as_view()),
+    path('auth/demo/', views.DemoSignIn.as_view()),
     path('auth/token/refresh/', TokenRefreshView.as_view()),
     path('accounts/register/', views.Register.as_view()),
     path('accounts/me/', views.Me.as_view()),

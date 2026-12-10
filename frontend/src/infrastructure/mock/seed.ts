@@ -6,10 +6,13 @@ import type {
   Account, Category, Post, PostResponse, Subject, TutoringSession,
 } from '@/domain/types';
 
+/** Cuenta tal como se guarda: el conteo de tutorías realizadas se calcula al leerla (ver MockRepositories). */
+export type StoredAccount = Omit<Account, 'completedTutorings'>;
+
 export interface MockDb {
   categories: Category[];
   subjects: Subject[];
-  accounts: Account[];
+  accounts: StoredAccount[];
   posts: Post[];
   responses: PostResponse[];
   sessions: TutoringSession[];
@@ -60,10 +63,11 @@ export function buildSeed(): MockDb {
     ],
   });
 
-  const accounts: Account[] = [
+  const accounts: StoredAccount[] = [
     {
       id: 'a-valeria', fullName: 'Valeria Rojas Peña', institutionalEmail: DEMO_EMAIL,
-      faculty: 'Ingeniería', activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-art'],
+      faculty: 'Ingeniería', program: 'Ingeniería de Sistemas y Computación', semester: 6,
+      activeRole: 'LEARNER', interestCategoryIds: ['c-aca', 'c-art'],
       tutorProfile: tutor('a-valeria', 'Monitora de Programación de Computadores. Explico con ejercicios cortos y mucho papel.', ['s-prog', 's-alg-lin']),
       createdAt: now, isAdmin: false,
     },

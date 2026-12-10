@@ -9,6 +9,7 @@
 import type { CalendarEvent } from '@/domain/calendar';
 import type { CalendarPort, CalendarSyncResult } from '@/domain/ports';
 import { DomainError } from '@/domain/rules';
+import { createOffCalendar } from '../calendar/offCalendar';
 import { UNAL_DOMAIN, loadGis, type TokenResponse } from './gis';
 
 const SCOPE = 'https://www.googleapis.com/auth/calendar.events';
@@ -26,14 +27,7 @@ function writeSynced(m: Record<string, string>) {
 }
 
 export function createGoogleCalendar(clientId: string | undefined): CalendarPort {
-  if (!clientId) {
-    return {
-      enabled: false,
-      addEvent: async () => { throw new DomainError('CALENDAR_OFF', 'Google Calendar no está configurado.'); },
-      removeEvent: async () => false,
-      syncedLink: () => null,
-    };
-  }
+  if (!clientId) return createOffCalendar();
 
   let token: { value: string; expiresAt: number } | null = null;
   // Precarga para que el clic abra la ventana de permisos sin esperar la red.
@@ -41,8 +35,10 @@ export function createGoogleCalendar(clientId: string | undefined): CalendarPort
 
   const hasToken = () => !!token && token.expiresAt > Date.now() + 30_000;
 
-  const requestToken = async (loginHint?: string): Promise<string> => {
+  /** Con `silent` nunca abre la ventana de Google: sin permiso vigente, falla. */
+  const requestToken = async (loginHint?: string, silent = false): Promise<string> => {
     if (hasToken()) return token!.value;
+    if (silent) throw new DomainError('CALENDAR_NEEDS_CONSENT', 'Vuelve a conectar Google Calendar para sincronizar.');
     const gis = await loadGis();
     return new Promise<string>((resolve, reject) => {
       const client = gis.accounts.oauth2.initTokenClient({
@@ -109,8 +105,14 @@ export function createGoogleCalendar(clientId: string | undefined): CalendarPort
   return {
     enabled: true,
 
-    async addEvent(e, loginHint): Promise<CalendarSyncResult> {
+    hasAccess: () => hasToken(),
+
+    async connect(loginHint) {
       await requestToken(loginHint);
+    },
+
+    async addEvent(e, loginHint, opts): Promise<CalendarSyncResult> {
+      await requestToken(loginHint, opts?.silent);
       const q = '?sendUpdates=all&conferenceDataVersion=1';
       const created = await call<GEvent>('POST', API + q, toBody(e));
       if (created.status === 200 && created.data) {
@@ -134,10 +136,11 @@ export function createGoogleCalendar(clientId: string | undefined): CalendarPort
       return { status: 'already-there', link: ev.htmlLink, meetLink: ev.hangoutLink };
     },
 
-    async removeEvent(e, loginHint) {
+    async removeEvent(e, loginHint, opts) {
       const synced = readSynced();
       if (!synced[e.sessionId]) return false;
-      await requestToken(loginHint);
+      if (opts?.silent && !hasToken()) return false;
+      await requestToken(loginHint, opts?.silent);
       const r = await call('DELETE', `${API}/${e.id}?sendUpdates=all`);
       if (r.status === 204 || r.status === 410 || r.status === 404) {
         delete synced[e.sessionId]; writeSynced(synced);

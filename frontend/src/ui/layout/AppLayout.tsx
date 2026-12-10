@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { NavLink, Outlet, Link, useNavigate } from 'react-router-dom';
 import { useSession } from '@/application/SessionContext';
 import { useRepositories } from '@/application/RepositoriesContext';
@@ -73,7 +74,9 @@ export function AppLayout() {
       </header>
 
       <main id="contenido" className={s.main}>
-        <Outlet />
+        <Suspense fallback={<p className={s.loading} role="status">Cargando…</p>}>
+          <Outlet />
+        </Suspense>
       </main>
 
       <footer className={s.footer}>

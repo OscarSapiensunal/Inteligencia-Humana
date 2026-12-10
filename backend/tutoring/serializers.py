@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from accounts.serializers import PublicAccountSerializer
+from accounts.serializers import PublicAccountSerializer, TutorReputationSerializer
 from catalog.models import Subject
 from catalog.serializers import CategorySerializer, SubjectSerializer
 
@@ -47,7 +47,7 @@ class PostResponseViewSerializer(serializers.ModelSerializer):
     id = serializers.CharField(read_only=True)
     post_id = serializers.CharField()
     responder_id = serializers.CharField()
-    responder = PublicAccountSerializer()
+    responder = TutorReputationSerializer()
 
     class Meta:
         model = PostResponse
@@ -96,11 +96,14 @@ class SessionViewSerializer(serializers.ModelSerializer):
         return PostViewSerializer(self.context['posts'][obj.post_id]).data
 
     def get_counterparts(self, obj):
-        """Con quién es la tutoría. El correo solo se comparte entre participantes (Ley 1581)."""
+        """Con quién es la tutoría. El correo y el teléfono solo se comparten entre participantes (Ley 1581)."""
         me = self._me(obj)
         others = [p for p in obj.participants.all() if p.account_id != me.account_id
                   and (me.role == SessionParticipant.Role.TUTOR or p.role == SessionParticipant.Role.TUTOR)]
-        return [{**PublicAccountSerializer(p.account).data, 'institutional_email': p.account.email} for p in others]
+        scheduled = obj.status == TutoringSession.Status.SCHEDULED
+        # El teléfono solo aparece en tutorías programadas (confirmadas), nunca en las realizadas o canceladas.
+        return [{**PublicAccountSerializer(p.account).data, 'institutional_email': p.account.email,
+                 **({'phone': p.account.phone} if scheduled else {})} for p in others]
 
 
 class SyntheticDataSerializer(serializers.Serializer):

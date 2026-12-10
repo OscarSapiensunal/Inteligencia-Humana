@@ -18,6 +18,31 @@ export function isInstitutionalEmail(email: string): boolean {
   return e.endsWith(INSTITUTIONAL_DOMAIN) && e.length > INSTITUTIONAL_DOMAIN.length;
 }
 
+/** Datos académicos y de contacto de la propia cuenta. Espejo de backend/accounts/models.py. */
+export interface AccountDetailsDraft {
+  program: string;
+  semester: number | null;
+  phone: string;
+}
+
+export type AccountDetailsErrors = Partial<Record<keyof AccountDetailsDraft, string>>;
+
+/** Teléfono opcional: dígitos, prefijo + opcional, espacios, guiones o paréntesis; 7 a 20 caracteres. */
+export const PHONE_PATTERN = /^\+?[0-9 ()-]{7,20}$/;
+
+export function validateAccountDetails(d: AccountDetailsDraft): AccountDetailsErrors {
+  const errors: AccountDetailsErrors = {};
+  if (d.program.trim().length > 120) errors.program = 'El programa admite hasta 120 caracteres.';
+  if (d.semester !== null && (!Number.isInteger(d.semester) || d.semester < 1 || d.semester > 20)) {
+    errors.semester = 'El semestre va de 1 a 20.';
+  }
+  const phone = d.phone.trim();
+  if (phone && !PHONE_PATTERN.test(phone)) {
+    errors.phone = 'Escribe un teléfono válido, con 7 a 20 caracteres (dígitos, espacios, guiones o paréntesis).';
+  }
+  return errors;
+}
+
 export interface PostDraft {
   type: PostType;
   subjectId: string;

@@ -86,6 +86,9 @@
 
 .main { flex: 1; }
 
+/* Estado mientras descarga el código de una página. */
+.loading { padding-block: var(--s-8); text-align: center; color: var(--ink-soft); }
+
 .footer {
   margin-top: var(--s-9);
   padding-block: var(--s-6);

@@ -2,10 +2,11 @@
  * Adaptador HTTP de los puertos contra la API de Django (rutas en backend/accounts, catalog y tutoring: urls.py).
  */
 import type {
-  Account, PostResponseView, PostView, PublicAccount, SessionView, SyntheticDataStatus, TutorCard, TutorProfile,
+  Account, Category, PostFilters, PostResponseView, PostView, SessionView, Subject, SyntheticDataStatus,
+  TutorCard, PublicAccountDetail,
 } from '@/domain/types';
 import type { DataRepositories, SignInResult } from '@/domain/ports';
-import { toDate, type DirectRequestDraft } from '@/domain/rules';
+import { toDate, type AccountDetailsDraft, type DirectRequestDraft } from '@/domain/rules';
 import { createHttpClient, tokens } from './httpClient';
 
 type SignInResponse =
@@ -26,6 +27,20 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
     return s ? `?${s}` : '';
   };
 
+  /**
+   * El catálogo casi no cambia y lo piden varias pantallas. Se pide una vez por sesión de página
+   * y todas las llamadas comparten la misma promesa. Si falla, se descarta para reintentar.
+   */
+  let catalog: Promise<{ categories: Category[]; subjects: Subject[] }> | null = null;
+  const catalogOnce = () => {
+    if (!catalog) {
+      catalog = Promise.all([http.get<Category[]>('/categories/'), http.get<Subject[]>('/subjects/')])
+        .then(([categories, subjects]) => ({ categories, subjects }))
+        .catch((err: unknown) => { catalog = null; throw err; });
+    }
+    return catalog;
+  };
+
   /** El backend responde tokens si la cuenta existe, o pide completar el registro. */
   const toSignInResult = async (r: SignInResponse): Promise<SignInResult> => {
     if ('signUpRequired' in r) {
@@ -35,6 +50,28 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
     return { status: 'signed-in', account: await http.get<Account>('/accounts/me/') };
   };
 
+  /**
+   * La cartelera sin filtros es igual para todas las personas, y la piden la portada y la propia
+   * cartelera. Se comparte una sola petición durante 30 s (el mismo TTL del caché del servidor).
+   * Cualquier cambio de publicaciones desde esta pestaña la descarta. Si falla, no se guarda.
+   */
+  const BOARD_TTL_MS = 30_000;
+  let board: { at: number; load: Promise<PostView[]> } | null = null;
+  const dropBoard = () => { board = null; };
+  const boardList = (f: PostFilters): Promise<PostView[]> => {
+    if (Object.values(f).some(Boolean)) return http.get<PostView[]>(`/posts/${qs(f)}`);
+    if (!board || Date.now() - board.at > BOARD_TTL_MS) {
+      const load: Promise<PostView[]> = http.get<PostView[]>('/posts/').catch((err: unknown) => {
+        if (board?.load === load) board = null;
+        throw err;
+      });
+      board = { at: Date.now(), load };
+    }
+    return board.load;
+  };
+  /** Las mutaciones descartan la cartelera compartida al terminar, aunque fallen. */
+  const changes = <T,>(p: Promise<T>): Promise<T> => p.finally(dropBoard);
+
   return {
     auth: {
       currentAccount: async () => (tokens.access ? http.get<Account>('/accounts/me/').catch(() => null) : null),
@@ -42,6 +79,12 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
       ...(options.emailLogin
         ? { emailSignIn: async (email: string) => toSignInResult(await http.post<SignInResponse>('/auth/email/', { email })) }
         : {}),
+      /** Cuenta demo de Valeria. El servidor responde 404 si los datos de prueba están apagados. */
+      demoSignIn: async () => {
+        const t = await http.post<{ access: string; refresh: string }>('/auth/demo/');
+        tokens.set(t.access, t.refresh);
+        return http.get<Account>('/accounts/me/');
+      },
       completeSignUp: async (input) => {
         const t = await http.post<{ access: string; refresh: string }>('/accounts/register/', input);
         tokens.set(t.access, t.refresh);
@@ -50,37 +93,40 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
       logout: async () => { tokens.clear(); },
     },
     catalog: {
-      categories: () => http.get('/categories/'),
-      subjects: () => http.get('/subjects/'),
+      categories: () => catalogOnce().then((c) => c.categories),
+      subjects: () => catalogOnce().then((c) => c.subjects),
     },
     posts: {
-      list: (f = {}) => http.get<PostView[]>(`/posts/${qs(f)}`),
+      list: (f = {}) => boardList(f),
       get: (id) => http.get<PostView>(`/posts/${id}/`),
-      create: (_authorId, d) => http.post<PostView>('/posts/', {
+      create: (_authorId, d) => changes(http.post<PostView>('/posts/', {
         type: d.type, subjectId: d.subjectId, title: d.title, description: d.description,
         modality: d.modality, place: d.place, price: d.price, capacity: d.capacity, ...schedule(d),
-      }),
-      cancel: (_a, id) => http.post(`/posts/${id}/cancel/`),
+      })),
+      cancel: (_a, id) => changes(http.post(`/posts/${id}/cancel/`)),
       responses: (_a, id) => http.get<PostResponseView[]>(`/posts/${id}/responses/`),
-      respond: (_a, id, message) => http.post(`/posts/${id}/responses/`, { message }),
-      withdraw: (_a, rid) => http.post(`/responses/${rid}/withdraw/`),
-      accept: (_a, rid) => http.post(`/responses/${rid}/accept/`),
+      respond: (_a, id, message) => changes(http.post(`/posts/${id}/responses/`, { message })),
+      withdraw: (_a, rid) => changes(http.post(`/responses/${rid}/withdraw/`)),
+      accept: (_a, rid) => changes(http.post(`/responses/${rid}/accept/`)),
       myResponses: () => http.get('/responses/mine/'),
-      requestTutor: (_a, tutorId, d) => http.post<PostView>(`/tutors/${tutorId}/requests/`, {
+      requestTutor: (_a, tutorId, d) => changes(http.post<PostView>(`/tutors/${tutorId}/requests/`, {
         subjectId: d.subjectId, title: d.title, description: d.description,
         modality: d.modality, place: d.place, price: d.price, ...schedule(d),
-      }),
+      })),
       incoming: () => http.get<PostView[]>('/requests/incoming/'),
-      answer: (_t, postId, accept) => http.post(`/posts/${postId}/answer/`, { accept }),
+      answer: (_t, postId, accept) => changes(http.post(`/posts/${postId}/answer/`, { accept })),
     },
     sessions: {
       mine: () => http.get<SessionView[]>('/sessions/mine/'),
       cancel: (_a, id) => http.post(`/sessions/${id}/cancel/`),
     },
     profiles: {
-      publicAccount: (id) => http.get<PublicAccount & { tutorProfile?: TutorProfile }>(`/accounts/${id}/`),
+      publicAccount: (id) => http.get<PublicAccountDetail>(`/accounts/${id}/`),
       searchTutors: (f = {}) => http.get<TutorCard[]>(`/tutors/${qs(f)}`),
-      saveTutorProfile: (_a, profile) => http.put<Account>('/accounts/me/tutor-profile/', profile),
+      saveTutorProfile: (_a, profile) => changes(http.put<Account>('/accounts/me/tutor-profile/', profile)),
+      saveAccountDetails: (_a, d: AccountDetailsDraft) => http.patch<Account>('/accounts/me/', {
+        program: d.program.trim(), semester: d.semester, phone: d.phone.trim(),
+      }),
       setActiveRole: (_a, role) => http.patch<Account>('/accounts/me/', { activeRole: role }),
     },
     admin: {

@@ -34,9 +34,13 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    # Comprime las respuestas JSON y los estáticos. Va antes que los demás que tocan el cuerpo.
+    'django.middleware.gzip.GZipMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
+    # ETag en cada GET y 304 si el cliente ya tiene la misma respuesta. Ahorra ancho de banda, no consultas.
+    'django.middleware.http.ConditionalGetMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
@@ -59,13 +63,20 @@ TEMPLATES = [{
 
 if os.getenv('DATABASE_URL'):
     import dj_database_url
-    # conn_max_age=0: el pooler de Neon cierra conexiones inactivas; los health checks evitan usarlas.
-    DATABASES = {'default': dj_database_url.parse(
+    db = dj_database_url.parse(
         os.environ['DATABASE_URL'],
+        # conn_max_age=0 a propósito. Neon usa PgBouncer en modo transacción (el host con "-pooler"):
+        # ahí una conexión persistente de Django puede quedar apuntando a una conexión del servidor
+        # que el pooler ya reasignó o cerró. Con 0 se abre y se cierra por petición, y los health checks
+        # descartan lo que esté muerto. Subirlo solo si se usa conexión directa (sin pooler) y se mide.
         conn_max_age=0,
         conn_health_checks=True,
         ssl_require=True,
-    )}
+    )
+    # Neon puede tardar en despertar el cómputo tras la inactividad del plan gratuito: un margen amplio
+    # evita errores falsos en el primer acceso. Solo afecta a PostgreSQL por DATABASE_URL.
+    db['OPTIONS'] = {**db.get('OPTIONS', {}), 'connect_timeout': 15}
+    DATABASES = {'default': db}
 elif os.getenv('DB_ENGINE', 'mysql') == 'sqlite':
     DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}
 else:
@@ -80,6 +91,9 @@ else:
         'PORT': os.getenv('DB_PORT', '3306'),
         'OPTIONS': {'charset': 'utf8mb4'},
     }}
+
+# Caché en memoria del proceso (sin Redis). Ver config/cache.py para qué se guarda y cómo se invalida.
+CACHES = {'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache', 'LOCATION': 'inteligencia-humana'}}
 
 AUTH_USER_MODEL = 'accounts.Account'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'

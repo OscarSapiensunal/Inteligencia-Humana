@@ -7,7 +7,7 @@ import { useCatalog } from '@/application/useCatalog';
 import { validateDirectRequest, type DirectRequestDraft, type DraftErrors } from '@/domain/rules';
 import type { AvailabilitySlot, TutorCard } from '@/domain/types';
 import { Avatar, Button, ButtonLink, Notice, Segmented, SelectField, TextArea, TextField } from '@/ui/components/controls';
-import { formatDay, formatRange } from '@/ui/lib/format';
+import { academicLine, formatDay, formatRange, tutoringsDone } from '@/ui/lib/format';
 import s from './TutorProfilePage.module.css';
 
 const localDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
@@ -47,6 +47,8 @@ export function TutorProfilePage() {
             <div>
               <h1 id="tutor-name" className={s.title}>{t.fullName}</h1>
               {t.faculty ? <p className={s.muted}>Facultad de {t.faculty}</p> : null}
+              {academicLine(t.program, t.semester) ? <p className={s.muted}>{academicLine(t.program, t.semester)}</p> : null}
+              <p className={s.muted}>{tutoringsDone(t.completedTutorings)}</p>
             </div>
           </header>
 

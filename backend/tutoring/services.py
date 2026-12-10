@@ -9,6 +9,7 @@ from django.utils import timezone
 from rest_framework import status
 
 from accounts.models import Account
+from config.cache import invalidates_public
 from config.errors import DomainError
 
 from .models import Post, PostResponse, SessionParticipant, TutoringSession
@@ -34,6 +35,7 @@ def validate_post(data: dict) -> None:
         raise DomainError('INVALID', f'El cupo va de 1 a {MAX_OFFER_CAPACITY} personas.')
 
 
+@invalidates_public
 def create_post(author: Account, data: dict) -> Post:
     validate_post(data)
     if data['type'] == Post.Type.OFFER and not author.is_active_tutor:
@@ -43,6 +45,8 @@ def create_post(author: Account, data: dict) -> Post:
     return Post.objects.create(author=author, **data)
 
 
+@invalidates_public
+@transaction.atomic
 def create_direct_request(author: Account, tutor: Account, data: dict) -> Post:
     """HU-08: pedirle la tutoría a un tutor concreto, dentro de su disponibilidad."""
     data = {**data, 'type': Post.Type.REQUEST, 'capacity': 1}
@@ -55,10 +59,27 @@ def create_direct_request(author: Account, tutor: Account, data: dict) -> Post:
     fits = profile.availability.filter(starts_at__lte=data['starts_at'], ends_at__gte=data['ends_at']).exists()
     if not fits:
         raise DomainError('OUT_OF_AVAILABILITY', 'El horario debe estar dentro de una franja disponible del tutor.')
+    lock_accounts(author)
     assert_free(author, data['starts_at'], data['ends_at'], 'Tú')
     if data['modality'] == Post.Modality.VIRTUAL:
         data['place'] = ''
     return Post.objects.create(author=author, target_tutor=tutor, **data)
+
+
+def lock_accounts(*accounts: Account) -> None:
+    """Bloqueo pesimista de las cuentas que una operación va a revisar o agendar.
+
+    `assert_free` lee las tutorías de cada cuenta. Sin bloqueo, dos aceptaciones simultáneas
+    en publicaciones distintas podrían leer ambas "libre" y agendar un cruce (BR-10).
+    Debe llamarse dentro de una transacción, después de bloquear la Post y antes de
+    `assert_free`.
+
+    Orden global: Post primero y luego cuentas por id ascendente. Cada fila se bloquea con
+    su propia consulta, en ese orden, así todas las operaciones adquieren los locks en el
+    mismo sentido y no hay deadlock por orden cruzado.
+    """
+    for pk in sorted({account.pk for account in accounts}):
+        Account.objects.select_for_update().get(pk=pk)
 
 
 def assert_free(account: Account, starts_at, ends_at, who: str, exclude_post: Post | None = None) -> None:
@@ -89,6 +110,7 @@ def _first_name(account: Account) -> str:
     return account.full_name.split()[0] if account.full_name else account.email
 
 
+@invalidates_public
 @transaction.atomic
 def respond(actor: Account, post_id: int, message: str) -> PostResponse:
     """Postularse a una solicitud abierta o tomar un cupo de una oferta."""
@@ -103,6 +125,11 @@ def respond(actor: Account, post_id: int, message: str) -> PostResponse:
         raise DomainError('INVALID', 'Cuenta en al menos 20 caracteres por qué puedes ayudar.')
     if post.responses.filter(responder=actor).exclude(status=PostResponse.Status.WITHDRAWN).exists():
         raise DomainError('DUPLICATE', 'Ya respondiste a esta publicación.')
+    # Una oferta agenda al tutor (autor) y al aprendiz al instante; una solicitud solo deja pendiente.
+    if post.type == Post.Type.REQUEST:
+        lock_accounts(actor)
+    else:
+        lock_accounts(actor, post.author)
     assert_free(actor, post.starts_at, post.ends_at, 'Tú')
 
     if post.type == Post.Type.REQUEST:
@@ -110,6 +137,8 @@ def respond(actor: Account, post_id: int, message: str) -> PostResponse:
         return PostResponse.objects.create(post=post, responder=actor, message=message.strip())
 
     # Oferta: la inscripción se confirma al instante mientras haya cupo.
+    # El tutor autor también debe estar libre; exclude_post evita chocar con la sesión de esta oferta.
+    assert_free(post.author, post.starts_at, post.ends_at, _first_name(post.author), exclude_post=post)
     response = PostResponse.objects.create(post=post, responder=actor, message=message.strip(),
                                            status=PostResponse.Status.ACCEPTED, responded_at=timezone.now())
     session = _scheduled_session(post)
@@ -123,15 +152,19 @@ def respond(actor: Account, post_id: int, message: str) -> PostResponse:
     return response
 
 
+@invalidates_public
 @transaction.atomic
 def accept(actor: Account, response_id: int) -> TutoringSession:
     """BR-09 y BR-10: el autor elige una postulación; las demás quedan descartadas."""
+    # Orden global de locks: primero la Post (el id de la postulación solo sirve para llegar a ella).
+    post_id = PostResponse.objects.values_list('post_id', flat=True).get(pk=response_id)
+    post = Post.objects.select_for_update().get(pk=post_id)
     response = PostResponse.objects.select_related('responder').select_for_update().get(pk=response_id)
-    post = Post.objects.select_for_update().get(pk=response.post_id)
     if post.author_id != actor.pk:
         raise DomainError('FORBIDDEN', 'Solo quien publicó puede elegir.', status.HTTP_403_FORBIDDEN)
     if post.status != Post.Status.OPEN or response.status != PostResponse.Status.PENDING:
         raise DomainError('STATE', 'Esta postulación ya no se puede aceptar.')
+    lock_accounts(actor, response.responder)
     assert_free(actor, post.starts_at, post.ends_at, 'Tú', exclude_post=post)
     assert_free(response.responder, post.starts_at, post.ends_at, _first_name(response.responder), exclude_post=post)
 
@@ -144,6 +177,7 @@ def accept(actor: Account, response_id: int) -> TutoringSession:
     return _schedule_pair(post, tutor=response.responder, learner=actor)
 
 
+@invalidates_public
 @transaction.atomic
 def answer_direct_request(tutor: Account, post_id: int, accepted: bool) -> None:
     """HU-10: el tutor acepta o rechaza una solicitud que le hicieron directamente."""
@@ -158,6 +192,7 @@ def answer_direct_request(tutor: Account, post_id: int, accepted: bool) -> None:
         post.status = Post.Status.DECLINED
         post.save(update_fields=['status'])
         return
+    lock_accounts(tutor, post.author)
     assert_free(tutor, post.starts_at, post.ends_at, 'Tú')
     assert_free(post.author, post.starts_at, post.ends_at, _first_name(post.author))
     PostResponse.objects.create(post=post, responder=tutor, status=PostResponse.Status.ACCEPTED, responded_at=now)
@@ -176,6 +211,7 @@ def _schedule_pair(post: Post, *, tutor: Account, learner: Account) -> TutoringS
     return session
 
 
+@invalidates_public
 def withdraw(actor: Account, response_id: int) -> None:
     response = PostResponse.objects.get(pk=response_id)
     if response.responder_id != actor.pk:
@@ -186,6 +222,7 @@ def withdraw(actor: Account, response_id: int) -> None:
     response.save(update_fields=['status'])
 
 
+@invalidates_public
 @transaction.atomic
 def cancel_post(actor: Account, post_id: int) -> None:
     post = Post.objects.select_for_update().get(pk=post_id)
@@ -196,6 +233,7 @@ def cancel_post(actor: Account, post_id: int) -> None:
     post.sessions.update(status=TutoringSession.Status.CANCELLED)
 
 
+@invalidates_public
 def cancel_session(actor: Account, session_id: int) -> None:
     """HU-13 (Release 2, ya disponible): cancelar libera el horario de todos."""
     session = TutoringSession.objects.get(pk=session_id)

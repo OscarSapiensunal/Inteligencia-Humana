@@ -1,10 +1,11 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useAsync } from '@/application/useAsync';
 import { useCatalog } from '@/application/useCatalog';
 import { Flyer } from '@/ui/components/Flyer';
 import { ButtonLink } from '@/ui/components/controls';
+import { whenIdle } from '@/ui/lib/idle';
 import s from './LandingPage.module.css';
 
 const STEPS = [
@@ -20,6 +21,13 @@ export function LandingPage() {
   const { data: wall } = useAsync(() => posts.list(), [posts]);
   const [q, setQ] = useState('');
   const navigate = useNavigate();
+
+  // Mientras la persona lee la portada, se descarga el código de las dos pantallas que suele abrir
+  // después. Solo es código: los datos de la cartelera ya los pide esta página (posts.list).
+  useEffect(() => whenIdle(() => {
+    void import('@/ui/pages/BoardPage');
+    void import('@/ui/pages/TutorsPage');
+  }), []);
 
   const onSearch = (e: FormEvent) => {
     e.preventDefault();

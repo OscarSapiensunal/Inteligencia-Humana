@@ -5,7 +5,7 @@ import { useAsync } from '@/application/useAsync';
 import { useCatalog } from '@/application/useCatalog';
 import type { TutorCard, TutorFilters } from '@/domain/types';
 import { Avatar, Button, ButtonLink } from '@/ui/components/controls';
-import { formatDayShort, formatRange } from '@/ui/lib/format';
+import { academicLine, formatDayShort, formatRange, tutoringsDone } from '@/ui/lib/format';
 import s from './TutorsPage.module.css';
 
 /** HU-06: buscar tutores por materia, día disponible o palabra. */
@@ -103,6 +103,8 @@ function TutorItem({ tutor, subjectName }: { tutor: TutorCard; subjectName(id: s
           <div>
             <h2 className={s.name}>{tutor.fullName}</h2>
             {tutor.faculty ? <p className={s.faculty}>{tutor.faculty}</p> : null}
+            {academicLine(tutor.program, tutor.semester) ? <p className={s.faculty}>{academicLine(tutor.program, tutor.semester)}</p> : null}
+            <p className={s.faculty}>{tutoringsDone(tutor.completedTutorings)}</p>
           </div>
         </div>
         <ul className={s.subjects} aria-label="Materias">

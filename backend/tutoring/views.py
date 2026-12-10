@@ -1,14 +1,17 @@
-from django.db.models import Count, Q
+from django.db.models import Count, Prefetch, Q
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Account
 from accounts.views import get_tutor
+from config.cache import cached_public_list
+from config.search import match_words
 
 from . import services
-from .models import Post, PostResponse, TutoringSession
+from .models import Post, PostResponse, TutoringSession, completed_as_tutor
 from .serializers import (
     DirectRequestInputSerializer, MyResponseSerializer, PostInputSerializer,
     PostResponseViewSerializer, PostViewSerializer, SessionViewSerializer,
@@ -16,6 +19,7 @@ from .serializers import (
 
 ACTIVE = Q(responses__status__in=[PostResponse.Status.PENDING, PostResponse.Status.ACCEPTED,
                                   PostResponse.Status.REJECTED])
+POST_SEARCH_FIELDS = ('title', 'description', 'subject__name', 'subject__category__name', 'author__full_name')
 
 
 def post_queryset():
@@ -24,6 +28,12 @@ def post_queryset():
             .annotate(response_count=Count('responses', filter=ACTIVE, distinct=True),
                       accepted_count=Count('responses', filter=Q(responses__status=PostResponse.Status.ACCEPTED),
                                            distinct=True)))
+
+
+def responder_prefetch() -> Prefetch:
+    """Quien se postuló, con su perfil de tutor y sus tutorías realizadas, en una sola consulta."""
+    return Prefetch('responder', queryset=Account.objects.select_related('tutor_profile')
+                    .annotate(completed_tutorings=completed_as_tutor()))
 
 
 def posts_by_id(ids):
@@ -42,6 +52,13 @@ class PostList(APIView):
     """GET /posts/ (cartelera, HU-06) y POST /posts/ (publicar)."""
 
     def get(self, request):
+        p = request.query_params
+        # La caché pública solo sirve a anónimos sin author_id (ver config/cache.py).
+        data = cached_public_list('posts', request, p, lambda: self.posts(request),
+                                  cacheable=not p.get('author_id'))
+        return Response(data)
+
+    def posts(self, request) -> list:
         services.expire_old_posts()
         p = request.query_params
         qs = post_queryset()
@@ -56,10 +73,8 @@ class PostList(APIView):
                 qs = qs.filter(**{field: p[field]})
         if p.get('category_id'):
             qs = qs.filter(subject__category_id=p['category_id'])
-        for word in p.get('text', '').split():
-            qs = qs.filter(Q(title__icontains=word) | Q(description__icontains=word)
-                           | Q(subject__name__icontains=word) | Q(author__full_name__icontains=word))
-        return Response(PostViewSerializer(qs.order_by('starts_at'), many=True).data)
+        qs = match_words(qs, p.get('text'), *POST_SEARCH_FIELDS)
+        return list(PostViewSerializer(qs.order_by('starts_at'), many=True).data)
 
     def post(self, request):
         s = PostInputSerializer(data=request.data)
@@ -88,7 +103,7 @@ class PostResponses(APIView):
 
     def get(self, request, pk):
         post = get_object_or_404(Post, pk=pk)
-        qs = post.responses.exclude(status=PostResponse.Status.WITHDRAWN).select_related('responder__tutor_profile')
+        qs = post.responses.exclude(status=PostResponse.Status.WITHDRAWN).prefetch_related(responder_prefetch())
         if post.author_id != request.user.pk:
             qs = qs.filter(responder=request.user)
         return Response(PostResponseViewSerializer(qs, many=True).data)
@@ -115,7 +130,7 @@ class MyResponses(APIView):
 
     def get(self, request):
         qs = (PostResponse.objects.filter(responder=request.user, post__target_tutor__isnull=True)
-              .exclude(status=PostResponse.Status.WITHDRAWN).select_related('responder__tutor_profile'))
+              .exclude(status=PostResponse.Status.WITHDRAWN).prefetch_related(responder_prefetch()))
         context = {'posts': posts_by_id(r.post_id for r in qs)}
         return Response(MyResponseSerializer(qs, many=True, context=context).data)
 

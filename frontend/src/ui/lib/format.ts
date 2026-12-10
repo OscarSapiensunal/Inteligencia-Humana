@@ -27,6 +27,13 @@ export const postTypeLabel: Record<PostType, string> = { REQUEST: 'Busco tutor',
 
 export function capitalize(s: string) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
+/** Reputación real: "0 tutorías realizadas", "1 tutoría realizada", "5 tutorías realizadas". */
+export const tutoringsDone = (n: number) => `${n} ${n === 1 ? 'tutoría realizada' : 'tutorías realizadas'}`;
+
+/** "Ingeniería de Sistemas y Computación, semestre 8". Omite lo que falte. */
+export const academicLine = (program?: string, semester?: number | null) =>
+  [program, semester ? `semestre ${semester}` : ''].filter(Boolean).join(', ');
+
 export function initials(name: string) {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 }

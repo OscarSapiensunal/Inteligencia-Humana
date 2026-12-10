@@ -6,8 +6,18 @@ Los nombres van en snake_case; el cliente HTTP del front los pasa a camelCase.
 from rest_framework import serializers
 
 from catalog.models import Category, Subject
+from tutoring.models import SessionParticipant, TutoringSession
 
 from .models import Account, AvailabilitySlot, TutorProfile
+
+
+def completed_tutorings_of(account: Account) -> int:
+    """Tutorías realizadas como tutor. Usa la anotación de la consulta si existe (sin N+1)."""
+    value = getattr(account, 'completed_tutorings', None)
+    if value is None:  # objeto suelto, sin anotar: una sola consulta
+        value = account.participations.filter(
+            role=SessionParticipant.Role.TUTOR, session__status=TutoringSession.Status.COMPLETED).count()
+    return value
 
 
 class SlotSerializer(serializers.ModelSerializer):
@@ -46,7 +56,7 @@ class TutorProfileSerializer(serializers.ModelSerializer):
 
 
 class PublicAccountSerializer(serializers.ModelSerializer):
-    """Lo que otros usuarios ven: sin correo (Ley 1581)."""
+    """Lo que otros usuarios ven: sin correo ni teléfono (Ley 1581)."""
     id = serializers.CharField(read_only=True)
     has_tutor_profile = serializers.BooleanField(source='is_active_tutor', read_only=True)
 
@@ -55,8 +65,19 @@ class PublicAccountSerializer(serializers.ModelSerializer):
         fields = ['id', 'full_name', 'faculty', 'has_tutor_profile']
 
 
+class TutorReputationSerializer(PublicAccountSerializer):
+    """Cuenta pública con su reputación real: tutorías realizadas como tutor. Sin calificaciones."""
+    completed_tutorings = serializers.SerializerMethodField()
+
+    class Meta(PublicAccountSerializer.Meta):
+        fields = PublicAccountSerializer.Meta.fields + ['completed_tutorings']
+
+    def get_completed_tutorings(self, obj) -> int:
+        return completed_tutorings_of(obj)
+
+
 class AccountSerializer(serializers.ModelSerializer):
-    """La cuenta de quien inició sesión."""
+    """La cuenta de quien inició sesión. Es la única vista que incluye el teléfono."""
     id = serializers.CharField(read_only=True)
     institutional_email = serializers.EmailField(source='email', read_only=True)
     interest_category_ids = serializers.PrimaryKeyRelatedField(
@@ -64,11 +85,16 @@ class AccountSerializer(serializers.ModelSerializer):
     tutor_profile = serializers.SerializerMethodField()
     created_at = serializers.DateTimeField(source='date_joined', read_only=True)
     is_admin = serializers.BooleanField(read_only=True)
+    completed_tutorings = serializers.SerializerMethodField()
 
     class Meta:
         model = Account
-        fields = ['id', 'full_name', 'institutional_email', 'faculty', 'active_role',
-                  'interest_category_ids', 'tutor_profile', 'created_at', 'is_admin']
+        fields = ['id', 'full_name', 'institutional_email', 'faculty', 'program', 'semester', 'phone',
+                  'active_role', 'interest_category_ids', 'tutor_profile', 'created_at', 'is_admin',
+                  'completed_tutorings']
+
+    def get_completed_tutorings(self, obj) -> int:
+        return completed_tutorings_of(obj)
 
     def get_tutor_profile(self, obj):
         profile = getattr(obj, 'tutor_profile', None)
@@ -85,12 +111,12 @@ class AccountSerializer(serializers.ModelSerializer):
         return role
 
 
-class TutorCardSerializer(PublicAccountSerializer):
+class TutorCardSerializer(TutorReputationSerializer):
     """Resultado de la búsqueda de tutores y su perfil público (HU-06, HU-07)."""
     tutor_profile = TutorProfileSerializer(read_only=True)
 
-    class Meta(PublicAccountSerializer.Meta):
-        fields = PublicAccountSerializer.Meta.fields + ['tutor_profile']
+    class Meta(TutorReputationSerializer.Meta):
+        fields = TutorReputationSerializer.Meta.fields + ['program', 'semester', 'tutor_profile']
 
 
 class SignUpSerializer(serializers.Serializer):

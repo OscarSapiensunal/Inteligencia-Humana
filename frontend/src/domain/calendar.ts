@@ -1,7 +1,14 @@
 /**
  * Cómo se ve una tutoría agendada en un calendario. Regla pura: no sabe de Google.
  */
-import type { ISODateTime, SessionView } from './types';
+import type { Account, ISODateTime, SessionView } from './types';
+
+/** Las cuentas de demostración tienen correos `demo.*`: nunca reciben invitaciones. */
+export const DEMO_EMAIL_PREFIX = 'demo.';
+
+export const isDemoEmail = (email: string) => email.toLowerCase().startsWith(DEMO_EMAIL_PREFIX);
+
+export const isDemoAccount = (account: Pick<Account, 'institutionalEmail'>) => isDemoEmail(account.institutionalEmail);
 
 export interface CalendarEvent {
   /** Id estable derivado de la tutoría: evita duplicados entre tutor y aprendices. */
@@ -48,7 +55,22 @@ export function sessionToEvent(session: SessionView, appUrl: string): CalendarEv
     location: p.modality === 'IN_PERSON' ? session.placeOrLink ?? p.place : undefined,
     startsAt: p.startsAt,
     endsAt: p.endsAt,
-    attendees: session.counterparts.map((c) => c.institutionalEmail).filter(Boolean),
+    attendees: session.counterparts.map((c) => c.institutionalEmail).filter((e) => e && !isDemoEmail(e)),
     virtual: p.modality === 'VIRTUAL',
+  };
+}
+
+export interface CalendarSyncPlan {
+  /** Programadas y futuras que aún no están en este calendario. */
+  create: SessionView[];
+  /** Canceladas que sí están en este calendario. */
+  remove: SessionView[];
+}
+
+/** Qué falta sincronizar. Pura: el adaptador decide si puede hacerlo sin pedir permiso. */
+export function planCalendarSync(sessions: SessionView[], isSynced: (sessionId: string) => boolean, nowMs: number): CalendarSyncPlan {
+  return {
+    create: sessions.filter((x) => x.status === 'SCHEDULED' && Date.parse(x.post.startsAt) > nowMs && !isSynced(x.id)),
+    remove: sessions.filter((x) => x.status === 'CANCELLED' && isSynced(x.id)),
   };
 }

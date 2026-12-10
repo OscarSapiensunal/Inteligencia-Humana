@@ -4,10 +4,10 @@ import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction } from '@/application/useAsync';
 import { useCatalog } from '@/application/useCatalog';
-import { toDate } from '@/domain/rules';
+import { toDate, validateAccountDetails } from '@/domain/rules';
 import type { AvailabilitySlot } from '@/domain/types';
 import { Avatar, Button, Notice, TextArea, TextField } from '@/ui/components/controls';
-import { formatDay, formatRange } from '@/ui/lib/format';
+import { formatDay, formatRange, tutoringsDone } from '@/ui/lib/format';
 import s from './ProfilePage.module.css';
 
 export function ProfilePage() {
@@ -25,6 +25,16 @@ export function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const save = useAction(profiles.saveTutorProfile);
 
+  const [program, setProgram] = useState(account!.program ?? '');
+  const [semesterText, setSemesterText] = useState(account!.semester ? String(account!.semester) : '');
+  const [phone, setPhone] = useState(account!.phone ?? '');
+  const [detailsTouched, setDetailsTouched] = useState(false);
+  const [detailsSaved, setDetailsSaved] = useState(false);
+  const saveDetails = useAction(profiles.saveAccountDetails);
+  const semester = semesterText.trim() === '' ? null : Number(semesterText);
+  const detailErrors = validateAccountDetails({ program, semester, phone });
+  const detailError = (k: keyof typeof detailErrors) => (detailsTouched ? detailErrors[k] : undefined);
+
   useEffect(() => {
     if (location.hash === '#tutor') document.getElementById('tutor')?.scrollIntoView({ block: 'start' });
   }, [location.hash]);
@@ -39,6 +49,15 @@ export function ProfilePage() {
     if (endsAt <= startsAt) return;
     setSlots((xs) => [...xs, { id: `new-${Date.now()}`, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }]
       .sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
+  };
+
+  const submitDetails = async (e: FormEvent) => {
+    e.preventDefault();
+    setDetailsTouched(true);
+    setDetailsSaved(false);
+    if (Object.keys(detailErrors).length) return;
+    const r = await saveDetails.run(account!.id, { program: program.trim(), semester, phone: phone.trim() });
+    if (r.ok) { setAccount(r.value); setDetailsSaved(true); }
   };
 
   const submit = async (e: FormEvent) => {
@@ -56,8 +75,28 @@ export function ProfilePage() {
         <div>
           <h1 className={s.title}>{a.fullName}</h1>
           <p className={s.muted}>{a.institutionalEmail}{a.faculty ? `, Facultad de ${a.faculty}` : ''}</p>
+          <p className={s.muted}>{tutoringsDone(a.completedTutorings)}</p>
         </div>
       </header>
+
+      <form id="datos" className={s.form} onSubmit={submitDetails} noValidate>
+        <div>
+          <h2 className={s.h2}>Datos académicos</h2>
+          <p className={s.muted}>El programa y el semestre se muestran en tu perfil público y en la búsqueda de tutores.</p>
+        </div>
+        <TextField label="Programa académico (opcional)" value={program} maxLength={120} error={detailError('program')}
+          placeholder="Ingeniería de Sistemas y Computación" onChange={(e) => setProgram(e.target.value)} />
+        <TextField label="Semestre (opcional)" type="number" inputMode="numeric" min={1} max={20} step={1}
+          value={semesterText} error={detailError('semester')} onChange={(e) => setSemesterText(e.target.value)} />
+        <TextField label="Teléfono (opcional)" type="tel" value={phone} maxLength={30} error={detailError('phone')}
+          hint="Es privado. Solo lo ven tus contrapartes en tutorías programadas, nunca en los listados."
+          onChange={(e) => setPhone(e.target.value)} />
+        {saveDetails.error ? <Notice tone="error">{saveDetails.error}</Notice> : null}
+        {detailsSaved ? <Notice tone="success">Datos académicos guardados.</Notice> : null}
+        <Button type="submit" tone="primary" disabled={saveDetails.pending}>
+          {saveDetails.pending ? 'Guardando…' : 'Guardar datos'}
+        </Button>
+      </form>
 
       <form id="tutor" className={s.form} onSubmit={submit}>
         <div className={s.switchRow}>

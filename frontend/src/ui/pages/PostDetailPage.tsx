@@ -8,7 +8,7 @@ import type { PostResponseView, PostView } from '@/domain/types';
 import { Flyer } from '@/ui/components/Flyer';
 import { tabsFor } from '@/ui/components/TearTabs';
 import { Avatar, Button, ButtonLink, Notice, TextArea } from '@/ui/components/controls';
-import { firstName, formatCOP, formatDay, formatRange } from '@/ui/lib/format';
+import { firstName, formatCOP, formatDay, formatRange, tutoringsDone } from '@/ui/lib/format';
 import s from './PostDetailPage.module.css';
 
 const TEAR_MS = 720;
@@ -210,6 +210,7 @@ function AuthorPanel({ post, responses, onChange }: { post: PostView; responses:
                 <div>
                   <p className={s.name}>{r.responder.fullName}</p>
                   {r.responder.faculty ? <p className={s.muted}>{r.responder.faculty}</p> : null}
+                  <p className={s.muted}>{tutoringsDone(r.responder.completedTutorings)}</p>
                 </div>
               </div>
               {r.message ? <p className={s.message}>{r.message}</p> : null}

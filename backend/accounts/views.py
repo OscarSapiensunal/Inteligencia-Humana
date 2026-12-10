@@ -2,14 +2,16 @@ from datetime import datetime, time
 
 from django.conf import settings
 from django.db import transaction
-from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from config.cache import invalidate_public, cached_public_list
 from config.errors import DomainError
+from config.search import match_words
+from tutoring.models import completed_as_tutor
 
 from . import services
 from .models import Account, AvailabilitySlot, TutorProfile
@@ -35,6 +37,18 @@ class EmailSignIn(APIView):
         if not settings.ALLOW_EMAIL_LOGIN:
             raise DomainError('DISABLED', 'El ingreso por correo está desactivado.', status.HTTP_404_NOT_FOUND)
         return Response(services.start_sign_in(request.data.get('email', '')))
+
+
+class DemoSignIn(APIView):
+    """POST /auth/demo/ → tokens de la cuenta demo de Valeria. Sin parámetros: no elige cuenta.
+
+    Solo responde si los datos sintéticos están activos; si no, 404 con código DEMO_DISABLED
+    o DEMO_NOT_FOUND. Nunca entrega una cuenta real.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        return Response(services.demo_sign_in())
 
 
 class Register(APIView):
@@ -63,6 +77,10 @@ class Me(generics.RetrieveUpdateAPIView):
     def get_object(self):
         return self.request.user
 
+    def perform_update(self, serializer):
+        super().perform_update(serializer)
+        invalidate_public()  # el nombre y la facultad aparecen en la cartelera y en tutores
+
 
 class MyTutorProfile(APIView):
     """PUT /accounts/me/tutor-profile/ — materias, presentación y disponibilidad (HU-03, 04, 05)."""
@@ -84,6 +102,7 @@ class MyTutorProfile(APIView):
         if not profile.active and request.user.active_role == Account.Role.TUTOR:
             request.user.active_role = Account.Role.LEARNER
             request.user.save(update_fields=['active_role'])
+        invalidate_public()
         return Response(AccountSerializer(request.user).data)
 
 
@@ -91,7 +110,13 @@ class PublicAccount(generics.RetrieveAPIView):
     """GET /accounts/<id>/ — perfil público, con su perfil de tutor si lo tiene (HU-07)."""
     serializer_class = TutorCardSerializer
     permission_classes = [permissions.AllowAny]
-    queryset = Account.objects.filter(is_active=True)
+    queryset = (Account.objects.filter(is_active=True)
+                .select_related('tutor_profile')
+                .prefetch_related('tutor_profile__subjects', 'tutor_profile__availability')
+                .annotate(completed_tutorings=completed_as_tutor()))
+
+
+TUTOR_SEARCH_FIELDS = ('full_name', 'tutor_profile__bio', 'tutor_profile__subjects__name')
 
 
 class TutorSearch(generics.ListAPIView):
@@ -100,16 +125,21 @@ class TutorSearch(generics.ListAPIView):
     permission_classes = [permissions.AllowAny]
     pagination_class = None
 
+    def list(self, request, *args, **kwargs):
+        p = request.query_params
+        data = cached_public_list('tutors', request, p,
+                                  lambda: list(TutorCardSerializer(self.get_queryset(), many=True).data))
+        return Response(data)
+
     def get_queryset(self):
         qs = (Account.objects.filter(is_active=True, tutor_profile__active=True)
               .select_related('tutor_profile')
-              .prefetch_related('tutor_profile__subjects', 'tutor_profile__availability'))
+              .prefetch_related('tutor_profile__subjects', 'tutor_profile__availability')
+              .annotate(completed_tutorings=completed_as_tutor()))
         p = self.request.query_params
         if p.get('subject_id'):
             qs = qs.filter(tutor_profile__subjects__id=p['subject_id'])
-        for word in p.get('text', '').split():
-            qs = qs.filter(Q(full_name__icontains=word) | Q(tutor_profile__bio__icontains=word)
-                           | Q(tutor_profile__subjects__name__icontains=word))
+        qs = match_words(qs, p.get('text'), *TUTOR_SEARCH_FIELDS)
         if p.get('date'):
             day = datetime.strptime(p['date'], '%Y-%m-%d').date()
             tz = timezone.get_current_timezone()
@@ -118,6 +148,7 @@ class TutorSearch(generics.ListAPIView):
             qs = qs.filter(tutor_profile__availability__starts_at__lte=end,
                            tutor_profile__availability__ends_at__gte=start)
         return qs.distinct().order_by('full_name')
+
 
 
 def get_tutor(account_id) -> Account:

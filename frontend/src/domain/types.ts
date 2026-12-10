@@ -42,12 +42,20 @@ export interface Account {
   fullName: string;
   institutionalEmail: string;
   faculty?: string;
+  /** Programa académico, p. ej. Ingeniería de Sistemas y Computación. Vacío si no lo indica. */
+  program?: string;
+  /** Semestre que cursa (1 a 20). null si no lo indica. */
+  semester?: number | null;
+  /** Teléfono privado: solo lo ve la propia persona (y la contraparte de una tutoría programada). */
+  phone?: string;
   activeRole: ActiveRole;
   interestCategoryIds: ID[];
   tutorProfile?: TutorProfile;
   createdAt: ISODateTime;
   /** Puede administrar la plataforma (sección /admin). Solo lectura desde el front. */
   isAdmin: boolean;
+  /** Tutorías realizadas como tutor (sesiones realizadas). Dato real, sin calificaciones. */
+  completedTutorings: number;
 }
 
 /** Estado de los datos sintéticos de prueba (cuentas demo.* y sus publicaciones). */
@@ -57,12 +65,24 @@ export interface SyntheticDataStatus {
   demoPosts: number;
 }
 
-/** Vista pública reducida de una cuenta (lo que otros usuarios ven). */
+/** Vista pública reducida de una cuenta (lo que otros usuarios ven). Nunca incluye correo ni teléfono. */
 export interface PublicAccount {
   id: ID;
   fullName: string;
   faculty?: string;
   hasTutorProfile: boolean;
+}
+
+/** Reputación real: cuántas tutorías ha realizado la persona como tutor. */
+export interface TutorReputation {
+  completedTutorings: number;
+}
+
+/** Perfil público completo de una cuenta (GET /accounts/<id>/). */
+export interface PublicAccountDetail extends PublicAccount, TutorReputation {
+  program?: string;
+  semester?: number | null;
+  tutorProfile?: TutorProfile;
 }
 
 /** REQUEST = un aprendiz pide ayuda. OFFER = un tutor ofrece una sesión (con cupo). */
@@ -133,13 +153,15 @@ export interface PostView extends Post {
 }
 
 export interface PostResponseView extends PostResponse {
-  responder: PublicAccount;
+  responder: PublicAccount & TutorReputation;
 }
 
 /** Con quién es la tutoría. El correo se comparte solo entre participantes (Ley 1581). */
 export interface SessionCounterpart extends PublicAccount {
   /** Vacío si no se puede invitar (p. ej. cuentas de ejemplo). */
   institutionalEmail: string;
+  /** Solo en tutorías programadas y solo para quien participa en ellas. */
+  phone?: string;
 }
 
 export interface SessionView extends TutoringSession {
@@ -149,7 +171,7 @@ export interface SessionView extends TutoringSession {
 }
 
 /** Tutor tal como aparece en la búsqueda y en su perfil público. */
-export interface TutorCard extends PublicAccount {
+export interface TutorCard extends PublicAccountDetail {
   tutorProfile: TutorProfile;
 }
 

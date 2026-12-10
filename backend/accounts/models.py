@@ -1,7 +1,14 @@
 from django.contrib.auth.models import AbstractUser
+from django.core.validators import MaxValueValidator, MinValueValidator, RegexValidator
 from django.db import models
 
 from catalog.models import Category, Subject
+
+# Teléfono opcional: dígitos con prefijo + opcional, espacios, guiones o paréntesis.
+PHONE_VALIDATOR = RegexValidator(
+    regex=r'^\+?[0-9 ()-]{7,20}$',
+    message='Escribe un teléfono válido, con 7 a 20 caracteres (dígitos, espacios, guiones o paréntesis).',
+)
 
 
 class Account(AbstractUser):
@@ -18,6 +25,12 @@ class Account(AbstractUser):
     email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=120)
     faculty = models.CharField(max_length=80, blank=True)
+    program = models.CharField(max_length=120, blank=True, help_text='Programa académico, p. ej. Ingeniería de Sistemas.')
+    semester = models.PositiveSmallIntegerField(
+        null=True, blank=True, validators=[MinValueValidator(1), MaxValueValidator(20)],
+        help_text='Semestre que cursa, de 1 a 20. Vacío si no lo indica.')
+    # Privado: solo lo ve la propia persona y, en tutorías programadas, la contraparte.
+    phone = models.CharField(max_length=30, blank=True, validators=[PHONE_VALIDATOR])
     active_role = models.CharField(max_length=7, choices=Role.choices, default=Role.LEARNER)
     interest_categories = models.ManyToManyField(Category, blank=True)
     data_consent_at = models.DateTimeField(null=True, blank=True)  # Ley 1581 de 2012

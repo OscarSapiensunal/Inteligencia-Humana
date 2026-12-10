@@ -4,21 +4,20 @@
  * y guarda los datos en localStorage de quien lo abre.
  */
 import type {
-  Account, ID, Post, PostFilters, PostResponseView, PostView, PublicAccount,
-  SessionView, SyntheticDataStatus, TutorCard, TutoringSession,
+  Account, ID, Post, PostFilters, PostResponseView, PostView, PublicAccount, PublicAccountDetail,
+  SessionView, SyntheticDataStatus, TutorCard, TutorReputation, TutoringSession,
 } from '@/domain/types';
 import type { DataRepositories, SignInResult, SignUpInput } from '@/domain/ports';
 import {
-  DomainError, canRespond, isInstitutionalEmail, overlaps, toDate, validateDirectRequest, validatePostDraft,
-  type PostDraft,
+  DomainError, canRespond, isInstitutionalEmail, overlaps, toDate, validateAccountDetails,
+  validateDirectRequest, validatePostDraft, type AccountDetailsDraft, type PostDraft,
 } from '@/domain/rules';
 import { matchesSearch } from '@/domain/search';
 import { decodeJwtPayload, type GoogleIdClaims } from '@/infrastructure/google/gis';
-import { DEMO_EMAIL, buildSeed, type MockDb } from './seed';
+import { DEMO_EMAIL, buildSeed, type MockDb, type StoredAccount } from './seed';
 
 const STORAGE_KEY = 'ih-mock-db-v1';
 const LATENCY_MS = 220;
-const SEED_ACCOUNT_IDS = new Set(buildSeed().accounts.map((a) => a.id));
 
 function load(): MockDb {
   try {
@@ -33,6 +32,8 @@ export function resetMockDb(): void {
 }
 
 export function createMockRepositories(): DataRepositories {
+  // Dentro de la función (no a nivel de módulo): así el bundle con API descarta todo este adaptador.
+  const SEED_ACCOUNT_IDS = new Set(buildSeed().accounts.map((a) => a.id));
   const db = load();
   /** Primeros ingresos pendientes de consentimiento (solo en memoria). */
   const pendingSignUps = new Map<string, { fullName: string; email: string }>();
@@ -45,13 +46,22 @@ export function createMockRepositories(): DataRepositories {
   const nextId = (prefix: string) => `${prefix}-${++db.seq}`;
   const now = () => new Date().toISOString();
 
-  const account = (id: ID): Account => {
+  /** Cuenta guardada (para escribir). */
+  const stored = (id: ID): StoredAccount => {
     const a = db.accounts.find((x) => x.id === id);
     if (!a) throw new DomainError('NOT_FOUND', 'No encontramos esa cuenta.');
     return a;
   };
-  const toPublic = (a: Account): PublicAccount => ({
+  /** Tutorías realizadas como tutor: sesiones realizadas en las que la persona es TUTOR (igual que el backend). */
+  const completedAsTutor = (id: ID): number => db.sessions.filter((s) =>
+    s.status === 'COMPLETED' && s.participants.some((p) => p.accountId === id && p.role === 'TUTOR')).length;
+  const withReputation = (a: StoredAccount): Account => ({ ...a, completedTutorings: completedAsTutor(a.id) });
+  const account = (id: ID): Account => withReputation(stored(id));
+  const toPublic = (a: StoredAccount): PublicAccount => ({
     id: a.id, fullName: a.fullName, faculty: a.faculty, hasTutorProfile: !!a.tutorProfile?.active,
+  });
+  const toReputed = (a: StoredAccount): PublicAccount & TutorReputation => ({
+    ...toPublic(a), completedTutorings: completedAsTutor(a.id),
   });
 
   const refreshExpired = () => {
@@ -115,14 +125,16 @@ export function createMockRepositories(): DataRepositories {
     const found = db.accounts.find((x) => x.institutionalEmail === email);
     if (found) {
       db.currentAccountId = found.id; save();
-      return delay({ status: 'signed-in', account: found });
+      return delay({ status: 'signed-in', account: withReputation(found) });
     }
     const signUpToken = nextId('signup');
     pendingSignUps.set(signUpToken, { fullName, email });
     return delay({ status: 'needs-sign-up', signUpToken, fullName, institutionalEmail: email });
   };
 
-  const toTutorCard = (a: Account): TutorCard => ({ ...toPublic(a), tutorProfile: a.tutorProfile! });
+  const toTutorCard = (a: StoredAccount): TutorCard => ({
+    ...toReputed(a), program: a.program, semester: a.semester ?? null, tutorProfile: a.tutorProfile!,
+  });
   /** Solo en memoria: el interruptor no sobrevive a recargar la página, y los datos de ejemplo siguen visibles. */
   let syntheticEnabled = true;
   const syntheticStatus = (): SyntheticDataStatus => ({
@@ -175,7 +187,7 @@ export function createMockRepositories(): DataRepositories {
         if (db.accounts.some((a) => a.institutionalEmail === pending.email)) {
           throw new DomainError('EMAIL_TAKEN', 'Ya existe una cuenta con ese correo. Ingresa con Google.');
         }
-        const a: Account = {
+        const a: StoredAccount = {
           id: nextId('a'), fullName: input.fullName.trim() || pending.fullName, institutionalEmail: pending.email,
           faculty: input.faculty, activeRole: 'LEARNER', interestCategoryIds: input.interestCategoryIds,
           createdAt: now(), isAdmin: false,
@@ -183,12 +195,12 @@ export function createMockRepositories(): DataRepositories {
         db.accounts.push(a);
         pendingSignUps.delete(input.signUpToken);
         db.currentAccountId = a.id; save();
-        return delay(a);
+        return delay(withReputation(a));
       },
       async demoSignIn() {
         const a = db.accounts.find((x) => x.institutionalEmail === DEMO_EMAIL)!;
         db.currentAccountId = a.id; save();
-        return delay(a);
+        return delay(withReputation(a));
       },
       async logout() {
         db.currentAccountId = null; save();
@@ -299,7 +311,7 @@ export function createMockRepositories(): DataRepositories {
         const p = getPost(postId);
         const rs = db.responses.filter((r) =>
           r.postId === postId && r.status !== 'WITHDRAWN' && (p.authorId === actorId || r.responderId === actorId));
-        return delay(rs.map<PostResponseView>((r) => ({ ...r, responder: toPublic(account(r.responderId)) })));
+        return delay(rs.map<PostResponseView>((r) => ({ ...r, responder: toReputed(stored(r.responderId)) })));
       },
       async respond(actorId, postId, message) {
         const me = account(actorId);
@@ -359,7 +371,7 @@ export function createMockRepositories(): DataRepositories {
         const mine = db.responses.filter((r) =>
           r.responderId === actorId && r.status !== 'WITHDRAWN' && !getPost(r.postId).targetTutorId);
         return delay(mine.map((r) => ({
-          ...r, responder: toPublic(account(r.responderId)), post: viewPost(getPost(r.postId)),
+          ...r, responder: toReputed(stored(r.responderId)), post: viewPost(getPost(r.postId)),
         })));
       },
     },
@@ -376,7 +388,9 @@ export function createMockRepositories(): DataRepositories {
                 const a = account(p.accountId);
                 // Las cuentas de ejemplo tienen correos inventados que podrían ser de personas reales:
                 // nunca se exponen, así Google Calendar no les manda invitaciones.
-                return { ...toPublic(a), institutionalEmail: SEED_ACCOUNT_IDS.has(a.id) ? '' : a.institutionalEmail };
+                // El teléfono solo en tutorías programadas, igual que el backend.
+                const phone = s.status === 'SCHEDULED' ? { phone: a.phone ?? '' } : {};
+                return { ...toPublic(a), institutionalEmail: SEED_ACCOUNT_IDS.has(a.id) ? '' : a.institutionalEmail, ...phone };
               });
             return { ...s, post: viewPost(getPost(s.postId)), counterparts, myRole: me.role };
           })
@@ -394,9 +408,11 @@ export function createMockRepositories(): DataRepositories {
     },
 
     profiles: {
-      async publicAccount(id) {
-        const a = account(id);
-        return delay({ ...toPublic(a), tutorProfile: a.tutorProfile });
+      async publicAccount(id): Promise<PublicAccountDetail> {
+        const a = stored(id);
+        return delay({
+          ...toReputed(a), program: a.program, semester: a.semester ?? null, tutorProfile: a.tutorProfile,
+        });
       },
       async searchTutors(filters = {}) {
         const day = filters.date;
@@ -412,21 +428,31 @@ export function createMockRepositories(): DataRepositories {
         return delay(tutors);
       },
       async saveTutorProfile(accountId, profile) {
-        const a = account(accountId);
+        const a = stored(accountId);
         if (profile.active && profile.subjectIds.length === 0) {
           throw new DomainError('INVALID', 'Elige al menos una materia que puedas enseñar.');
         }
         a.tutorProfile = { id: a.tutorProfile?.id ?? nextId('tp'), accountId, ...profile };
         save();
-        return delay(a);
+        return delay(withReputation(a));
+      },
+      async saveAccountDetails(accountId, details: AccountDetailsDraft) {
+        const a = stored(accountId);
+        const problem = Object.values(validateAccountDetails(details))[0];
+        if (problem) throw new DomainError('INVALID', problem);
+        a.program = details.program.trim();
+        a.semester = details.semester;
+        a.phone = details.phone.trim();
+        save();
+        return delay(withReputation(a));
       },
       async setActiveRole(accountId, role) {
-        const a = account(accountId);
+        const a = stored(accountId);
         if (role === 'TUTOR' && !a.tutorProfile?.active) {
           throw new DomainError('NOT_TUTOR', 'Primero activa tu perfil de tutor.');
         }
         a.activeRole = role; save();
-        return delay(a);
+        return delay(withReputation(a));
       },
     },
   };

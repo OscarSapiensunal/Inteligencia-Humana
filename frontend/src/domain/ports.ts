@@ -5,9 +5,9 @@
  */
 import type {
   Account, Category, ID, PostFilters, PostResponseView, PostView,
-  SessionView, Subject, SyntheticDataStatus, TutorCard, TutorFilters, TutorProfile, PublicAccount,
+  SessionView, Subject, SyntheticDataStatus, TutorCard, TutorFilters, TutorProfile, PublicAccountDetail,
 } from './types';
-import type { DirectRequestDraft, PostDraft } from './rules';
+import type { AccountDetailsDraft, DirectRequestDraft, PostDraft } from './rules';
 import type { CalendarEvent } from './calendar';
 
 /**
@@ -47,16 +47,27 @@ export interface IdentityProvider {
 
 export type CalendarSyncResult = { status: 'created' | 'updated' | 'already-there'; link?: string; meetLink?: string };
 
+export interface CalendarSyncOptions {
+  /** Sin ventana de Google: si no hay permiso vigente, falla con CALENDAR_NEEDS_CONSENT (o, al quitar, devuelve false). */
+  silent?: boolean;
+}
+
 /** Calendario del usuario (Google Calendar). */
 export interface CalendarPort {
   readonly enabled: boolean;
+  /** Hay permiso vigente en este navegador. No abre ventana. */
+  hasAccess(): boolean;
+  /**
+   * Pide el permiso de Google. Debe llamarse directo desde un clic: puede abrir la ventana de Google.
+   */
+  connect(loginHint?: string): Promise<void>;
   /**
    * Crea o actualiza el evento e invita a los demás participantes.
-   * Debe llamarse directo desde un clic: puede abrir la ventana de permisos de Google.
+   * Sin `silent`, puede abrir la ventana de permisos (llamar desde un clic).
    */
-  addEvent(event: CalendarEvent, loginHint?: string): Promise<CalendarSyncResult>;
+  addEvent(event: CalendarEvent, loginHint?: string, opts?: CalendarSyncOptions): Promise<CalendarSyncResult>;
   /** Borra el evento si este navegador lo había sincronizado. Devuelve si lo borró. */
-  removeEvent(event: Pick<CalendarEvent, 'id' | 'sessionId'>, loginHint?: string): Promise<boolean>;
+  removeEvent(event: Pick<CalendarEvent, 'id' | 'sessionId'>, loginHint?: string, opts?: CalendarSyncOptions): Promise<boolean>;
   /** Enlace al evento si este navegador ya lo sincronizó. */
   syncedLink(sessionId: string): string | null;
 }
@@ -91,9 +102,11 @@ export interface SessionRepository {
 }
 
 export interface ProfileRepository {
-  publicAccount(id: ID): Promise<PublicAccount & { tutorProfile?: TutorProfile }>;
+  publicAccount(id: ID): Promise<PublicAccountDetail>;
   searchTutors(filters?: TutorFilters): Promise<TutorCard[]>;
   saveTutorProfile(accountId: ID, profile: Pick<TutorProfile, 'bio' | 'subjectIds' | 'availability' | 'active'>): Promise<Account>;
+  /** Programa, semestre y teléfono de la propia cuenta. El teléfono es privado (ver types.ts). */
+  saveAccountDetails(accountId: ID, details: AccountDetailsDraft): Promise<Account>;
   setActiveRole(accountId: ID, role: Account['activeRole']): Promise<Account>;
 }
 

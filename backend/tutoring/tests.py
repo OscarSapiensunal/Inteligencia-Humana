@@ -90,6 +90,27 @@ class TutoringFlowTests(APITestCase):
         self.assertEqual(r.status_code, 201)
         self.assertEqual(Post.objects.get(pk=post_id).status, 'FULL')
 
+    def test_offer_checks_tutor_schedule_before_enrolling(self):  # BR-10
+        offer = self.publish(self.tutor, type='OFFER', capacity=2).data['id']
+        request = self.publish(self.learner).data['id']  # mismo horario, otra publicación
+        self.apply(self.tutor, request)
+        rid = self.as_user(self.learner).get(f'/api/posts/{request}/responses/').data[0]['id']
+        self.assertEqual(self.as_user(self.learner).post(f'/api/responses/{rid}/accept/').status_code, 204)
+
+        eva = make_account('eva')
+        r = self.as_user(eva).post(f'/api/posts/{offer}/responses/', {'message': ''}, format='json')
+        self.assertEqual(r.status_code, 409)
+        self.assertEqual(r.data['code'], 'SCHEDULE_CONFLICT')
+        self.assertEqual(Post.objects.get(pk=offer).status, 'OPEN')
+
+    def test_offer_enrolls_more_learners_when_tutor_is_free(self):  # BR-10 sin falsos positivos
+        offer = self.publish(self.tutor, type='OFFER', capacity=3).data['id']
+        for user in ('fer', 'gus', 'hugo'):
+            r = self.as_user(make_account(user)).post(f'/api/posts/{offer}/responses/', {'message': ''}, format='json')
+            self.assertEqual(r.status_code, 201)
+        self.assertEqual(Post.objects.get(pk=offer).status, 'FULL')
+        self.assertEqual(TutoringSession.objects.get(post_id=offer).participants.filter(account=self.tutor).count(), 1)
+
     def test_direct_request_accept_and_reject(self):  # HU-08, HU-10
         AvailabilitySlot.objects.create(tutor_profile=self.tutor.tutor_profile,
                                         starts_at=self.start - timedelta(hours=1),
