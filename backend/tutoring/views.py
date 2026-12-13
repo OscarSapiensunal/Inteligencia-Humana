@@ -9,12 +9,13 @@ from rest_framework.views import APIView
 from accounts.models import Account
 from accounts.services import get_tutor
 from config.cache import cached_public_list
+from config.errors import DomainError
 from config.search import match_words
 from payments.guard import payment_pending_ids
 from reviews.models import Review
 from reviews.stats import rating_annotations
 
-from . import chat, lifecycle, scheduling, services, user_timeline
+from . import attendance, chat, lifecycle, scheduling, services, user_timeline
 from .services import offer_author_rejected, on_board
 from .models import (Post, PostResponse, TutoringSession, WaitlistEntry, completed_as_tutor)
 from .serializers import (
@@ -198,7 +199,8 @@ class MySessions(APIView):
         pending = payment_pending_ids([s.pk for s in sessions], request.user)  # sin pago, sin calendario ni chat
         past = [s for s in sessions if s.status != TutoringSession.Status.SCHEDULED]
         timelines = user_timeline.timelines_for_sessions(past, request.user) if past else {}
-        context = {'request': request, 'posts': posts, 'payment_pending': pending, 'timelines': timelines}
+        context = {'request': request, 'posts': posts, 'payment_pending': pending, 'timelines': timelines,
+                   'attendance': attendance.reports_by_session(s.pk for s in sessions)}
         return Response(SessionViewSerializer(sessions, many=True, context=context).data)
 
 
@@ -228,6 +230,29 @@ class SessionConfirm(APIView):
     def post(self, request, pk):
         lifecycle.confirm_session(request.user, pk)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class SessionAttendance(APIView):
+    """POST /sessions/<id>/attendance/ {account_id, attended} — digo si la otra parte asistió (HU-21)."""
+
+    def post(self, request, pk):
+        try:
+            attendee_id = int(request.data.get('account_id'))
+        except (TypeError, ValueError):
+            raise DomainError('INVALID', 'Falta decir por quién respondes.') from None
+        attended = request.data.get('attended')
+        if not isinstance(attended, bool):
+            raise DomainError('INVALID', 'Responde si asistió o no.')
+        attendance.report_attendance(request.user, pk, attendee_id, attended)
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class MyAttendance(APIView):
+    """GET /attendance/mine/ — mis inasistencias recientes y si puedo agendar tutorías nuevas (RF-34)."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        return Response(attendance.standing(request.user.pk))
 
 
 class SessionMessages(APIView):

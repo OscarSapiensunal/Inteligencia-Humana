@@ -18,6 +18,8 @@ export function createProfilesMock(ctx: MockContext): ProfileRepository {
   return {
     async publicAccount(id) {
       const a = stored(id);
+      // Igual que GET /accounts/<id>/: la cuenta de administración no es un perfil de la comunidad.
+      if (a.isAdmin) throw new DomainError('NOT_FOUND', 'No encontramos esa cuenta.');
       return delay({
         ...toReputed(a), program: a.program, semester: a.semester ?? null, tutorProfile: a.tutorProfile,
       });

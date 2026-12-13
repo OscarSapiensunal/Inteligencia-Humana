@@ -41,6 +41,21 @@ export class DomainError extends Error {
   }
 }
 
+/** Lo pedido no existe (404). Distinto de "no pudimos cargarlo" (red o servidor), que se puede reintentar. */
+export function isNotFound(e: unknown): boolean {
+  return e instanceof DomainError && e.code === 'NOT_FOUND';
+}
+
+/** No hubo respuesta útil: sin red o el servidor falló (5xx). Reintentar puede funcionar; no es "no tienes permiso". */
+export function isUnavailable(e: unknown): boolean {
+  return e instanceof DomainError && (e.code === 'NETWORK' || /^HTTP_5\d\d$/.test(e.code));
+}
+
+/** Mensaje apto para una persona: el de una regla o del backend; nunca un error técnico del navegador. */
+export function friendlyMessage(e: unknown, fallback = 'Revisa tu conexión y vuelve a intentarlo.'): string {
+  return e instanceof DomainError && e.message ? e.message : fallback;
+}
+
 export function isInstitutionalEmail(email: string): boolean {
   const e = email.trim().toLowerCase();
   return e.endsWith(INSTITUTIONAL_DOMAIN) && e.length > INSTITUTIONAL_DOMAIN.length;

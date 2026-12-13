@@ -146,6 +146,14 @@ class AdminPermissionTests(APITestCase):
     def test_local_admin_can_enter_the_django_admin_site(self):
         self.assertTrue(self.admin.is_staff and self.admin.is_superuser)
 
+    def test_admin_account_has_no_public_profile(self):
+        """/tutores/<id> no muestra la cuenta de administración como si fuera un tutor."""
+        res = self.client.get(f'/api/accounts/{self.admin.pk}/')
+        self.assertEqual(res.status_code, 404)
+        # El front distingue "no existe" de "falló la carga" por este código.
+        self.assertEqual(res.json()['code'], 'NOT_FOUND')
+        self.assertEqual(self.client.get(f'/api/accounts/{self.user.pk}/').status_code, 200)
+
 
 class CreateLocalAdminTests(APITestCase):
     def run_command(self, *args, env=None):

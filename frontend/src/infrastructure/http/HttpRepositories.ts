@@ -3,14 +3,14 @@
  */
 import { slotsToPayload } from '@/domain/weekdaySlots';
 import type {
-  Account, AdminMetrics, AdminReview, PostTimeline, TimelinePostRow, MyReview, NotificationList, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, PostFilters,
+  Account, AdminMetrics, AdminReview, AttendanceStanding, PostTimeline, TimelinePostRow, MyReview, NotificationList, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, PostFilters,
   PostResponseView, PostView, SessionPayments, SessionView, Subject, SyntheticDataStatus,
   TutorCard, TutorReview, PublicAccountDetail, WaitlistEntry, AdminPayout, LearnerPayoutView, TutorPayoutView,
   PostPayment, ResponseResult, AdminRefund,
 } from '@/domain/types';
 import type { AssistantReply, ConfirmOutcome } from '@/domain/assistant';
 import type { DataRepositories, PayoutRequestInput, SignInResult } from '@/domain/ports';
-import { toDate, type AccountDetailsDraft, type DirectRequestDraft } from '@/domain/rules';
+import { isUnavailable, toDate, type AccountDetailsDraft, type DirectRequestDraft } from '@/domain/rules';
 import { createHttpClient, snake, tokens } from './httpClient';
 
 type SignInResponse =
@@ -78,7 +78,16 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
 
   return {
     auth: {
-      currentAccount: async () => (tokens.access ? http.get<Account>('/accounts/me/').catch(() => null) : null),
+      currentAccount: async () => {
+        if (!tokens.access) return null;
+        try {
+          return await http.get<Account>('/accounts/me/');
+        } catch (e) {
+          // Sin red o con el servidor caído la sesión sigue guardada: se avisa y se reintenta, no se trata como visitante.
+          if (isUnavailable(e)) throw e;
+          return null;
+        }
+      },
       signInWithGoogle: async (credential) => toSignInResult(await http.post<SignInResponse>('/auth/google/', { credential })),
       ...(options.emailLogin
         ? { emailSignIn: async (email: string) => toSignInResult(await http.post<SignInResponse>('/auth/email/', { email })) }
@@ -120,6 +129,9 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
     sessions: {
       mine: () => http.get<SessionView[]>('/sessions/mine/'),
       cancel: (_a, id) => http.post(`/sessions/${id}/cancel/`),
+      reportAttendance: (_a, id, attendeeId, attended) =>
+        http.post(`/sessions/${id}/attendance/`, { accountId: attendeeId, attended }),
+      attendanceStanding: () => http.get<AttendanceStanding>('/attendance/mine/'),
     },
     profiles: {
       publicAccount: (id) => http.get<PublicAccountDetail>(`/accounts/${id}/`),

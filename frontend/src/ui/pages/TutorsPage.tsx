@@ -6,6 +6,7 @@ import { useCatalog } from '@/application/useCatalog';
 import type { TutorCard, TutorFilters } from '@/domain/types';
 import { Avatar, Button, ButtonLink } from '@/ui/components/controls';
 import { academicLine, formatSlot, reputationLine, WEEKDAYS } from '@/ui/lib/format';
+import { LoadError } from '@/ui/components/LoadError';
 import s from './TutorsPage.module.css';
 
 /** HU-06: buscar tutores por materia, día disponible o palabra. */
@@ -43,9 +44,12 @@ export function TutorsPage() {
     <div className="container">
       <header className={s.head}>
         <h1 className={s.title}>Tutores</h1>
-        <p className={s.sub}>
-          {loading && !data ? 'Buscando…' : `${data?.length ?? 0} ${data?.length === 1 ? 'tutor' : 'tutores'}`}
-        </p>
+        {/* Si la API falla no hay un número que mostrar: "0 tutores" haría creer que no hay ninguno. */}
+        {error ? null : (
+          <p className={s.sub}>
+            {loading && !data ? 'Buscando…' : `${data?.length ?? 0} ${data?.length === 1 ? 'tutor' : 'tutores'}`}
+          </p>
+        )}
       </header>
 
       <div className={s.filters} role="search" aria-label="Buscar tutores">
@@ -74,10 +78,7 @@ export function TutorsPage() {
       </div>
 
       {error ? (
-        <div className={s.empty}>
-          <h2>No pudimos cargar los tutores.</h2>
-          <Button onClick={reload}>Reintentar</Button>
-        </div>
+        <LoadError title="No pudimos cargar los tutores." error={error} onRetry={reload} retrying={loading} />
       ) : data && data.length === 0 ? (
         <div className={s.empty}>
           <h2>Ningún tutor cumple esos filtros.</h2>

@@ -203,6 +203,8 @@ export interface SessionCounterpart extends PublicAccount {
   institutionalEmail: string;
   /** Solo en tutorías programadas y solo para quien participa en ellas. */
   phone?: string;
+  /** HU-21: lo que yo respondí de su asistencia. null: todavía no respondí. */
+  attended?: boolean | null;
 }
 
 export interface SessionView extends TutoringSession {
@@ -217,6 +219,18 @@ export interface SessionView extends TutoringSession {
   paymentRequired?: boolean;
   /** Mi reseña de esta tutoría, si ya la escribí. */
   myReview?: MyReview | null;
+  /** HU-21: lo que dijeron de mí. true si alguien dijo que asistí, false si solo dijeron que no, null si nadie respondió. */
+  myAttendance?: boolean | null;
+  /** HU-21: hasta cuándo se puede responder por la asistencia (se abre a la hora de inicio). */
+  attendanceClosesAt?: ISODateTime;
+}
+
+/** RF-34: inasistencias recientes y hasta cuándo no se pueden agendar tutorías nuevas (null: se puede). */
+export interface AttendanceStanding {
+  absences: number;
+  limit: number;
+  periodDays: number;
+  blockedUntil: ISODateTime | null;
 }
 
 export type ReviewStatus = 'VISIBLE' | 'HIDDEN';

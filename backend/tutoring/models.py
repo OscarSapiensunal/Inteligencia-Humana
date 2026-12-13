@@ -123,6 +123,25 @@ class SessionParticipant(models.Model):
         constraints = [models.UniqueConstraint(fields=['session', 'account'], name='one_role_per_session')]
 
 
+class AttendanceReport(models.Model):
+    """HU-21: lo que una parte dice de la asistencia de la otra en una tutoría. Reglas en attendance.py."""
+    session = models.ForeignKey(TutoringSession, on_delete=models.CASCADE, related_name='attendance_reports')
+    reporter = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='+',
+                                 help_text='Quién responde.')
+    attendee = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='attendance_reports',
+                                 help_text='De quién se dice si asistió.')
+    attended = models.BooleanField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'registro de asistencia'
+        verbose_name_plural = 'registros de asistencia'
+        # Cada persona responde una sola vez por cada otra persona de la tutoría.
+        constraints = [models.UniqueConstraint(fields=['session', 'reporter', 'attendee'],
+                                               name='one_attendance_report_per_pair')]
+        indexes = [models.Index(fields=['attendee', 'attended'])]
+
+
 class SessionMessage(models.Model):
     """Mensaje del chat de una tutoría. Solo lo ven sus participantes."""
     session = models.ForeignKey(TutoringSession, on_delete=models.CASCADE, related_name='messages')
