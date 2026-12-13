@@ -79,6 +79,12 @@ def report_attendance(actor: Account, session_id: int, attendee_id: int, attende
     return report
 
 
+def was_absent(session_id: int, account_id: int) -> bool:
+    """En esta tutoría alguien dijo que la persona no asistió y nadie dijo que sí."""
+    about = AttendanceReport.objects.filter(session_id=session_id, attendee_id=account_id)
+    return about.filter(attended=False).exists() and not about.filter(attended=True).exists()
+
+
 def absence_starts(account_id: int, since: datetime) -> list[datetime]:
     """Inicio de cada tutoría desde `since` en la que la persona cuenta como ausente, de la más reciente a la más antigua."""
     someone_saw_them = AttendanceReport.objects.filter(session=OuterRef('session'), attendee_id=account_id,

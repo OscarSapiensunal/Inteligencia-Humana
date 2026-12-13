@@ -7,6 +7,8 @@
   padding-bottom: var(--s-2);
   margin-bottom: var(--s-4);
   border-bottom: 2px solid var(--ink);
+  /* La barra superior es fija: al saltar a un título (p. ej. "Calificar ahora" → #historial) no queda tapado. */
+  scroll-margin-top: 7rem;
 }
 .muted { color: var(--ink-soft); }
 .row { display: flex; flex-wrap: wrap; gap: var(--s-2); }

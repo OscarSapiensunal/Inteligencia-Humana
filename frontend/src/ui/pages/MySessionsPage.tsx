@@ -7,7 +7,7 @@ import type { PostStatus, SessionView } from '@/domain/types';
 import { sessionToEvent } from '@/domain/calendar';
 import { cancelWindowOpen } from '@/domain/rules';
 import { standingNotice } from '@/domain/attendance';
-import { canCancelSession, isInProgress, sessionAccess } from '@/domain/sessionAccess';
+import { canCancelSession, isInProgress, pendingReviews, sessionAccess } from '@/domain/sessionAccess';
 import { CalendarStatus } from '@/ui/components/CalendarStatus';
 import { appUrl } from '@/ui/lib/appUrl';
 import { markPromotionSeen, unseenPromotions } from '@/application/promotions';
@@ -52,6 +52,7 @@ export function MySessionsPage() {
 
   const upcoming = agenda.data?.filter((x) => x.status === 'SCHEDULED') ?? [];
   const past = agenda.data?.filter((x) => x.status !== 'SCHEDULED') ?? [];
+  const toReview = pendingReviews(past);
   const pendingChoices = myPosts.data?.filter((p) =>
     p.type === 'REQUEST' && !p.targetTutorId && p.status === 'OPEN' && p.responseCount > 0) ?? [];
 
@@ -61,28 +62,46 @@ export function MySessionsPage() {
 
       {absenceNotice ? <Notice tone={absenceNotice.tone}>{absenceNotice.text}</Notice> : null}
 
+      {toReview.length ? (
+        <Notice>
+          {/* Notice es flex: el span mantiene el texto y el enlace en una misma línea. */}
+          <span>
+            {toReview.length === 1
+              ? <>¿Cómo te fue en <strong>{toReview[0]!.post.title}</strong>? Califica al tutor: ayuda a otros a elegir.</>
+              : <>Tienes {toReview.length} tutorías por calificar. Tu opinión ayuda a otros a elegir tutor.</>}{' '}
+            <a href="#historial">Calificar ahora</a>
+          </span>
+        </Notice>
+      ) : null}
+
       {gotSeat.map((e) => (
         <Notice key={e.id} tone="success">
-          <strong>¡Te dieron un cupo!</strong> Alguien entregó su lugar en <Link to={`/publicaciones/${e.postId}`}>{e.post.title}</Link> y
-          pasaste de la lista de espera a la clase ({formatDay(e.post.startsAt)}, {formatRange(e.post.startsAt, e.post.endsAt)}).{' '}
-          <button type="button" className={s.linkButton} onClick={() => dismissSeat(e.id)}>Entendido</button>
+          <span>
+            <strong>¡Te dieron un cupo!</strong> Alguien entregó su lugar en <Link to={`/publicaciones/${e.postId}`}>{e.post.title}</Link> y
+            pasaste de la lista de espera a la clase ({formatDay(e.post.startsAt)}, {formatRange(e.post.startsAt, e.post.endsAt)}).{' '}
+            <button type="button" className={s.linkButton} onClick={() => dismissSeat(e.id)}>Entendido</button>
+          </span>
         </Notice>
       ))}
 
       {turns.data?.some((e) => e.status === 'WAITING') ? (
         <Notice>
-          Estás en la lista de espera de:{' '}
-          {turns.data.filter((e) => e.status === 'WAITING').map((e, n) => (
-            <span key={e.id}>{n ? ', ' : ''}<Link to={`/publicaciones/${e.postId}`}>{e.post.title}</Link> (lugar {e.position})</span>
-          ))}. Te avisamos aquí si se libera un cupo.
+          <span>
+            Estás en la lista de espera de:{' '}
+            {turns.data.filter((e) => e.status === 'WAITING').map((e, n) => (
+              <span key={e.id}>{n ? ', ' : ''}<Link to={`/publicaciones/${e.postId}`}>{e.post.title}</Link> (lugar {e.position})</span>
+            ))}. Te avisamos aquí si se libera un cupo.
+          </span>
         </Notice>
       ) : null}
 
       {pendingChoices.length ? (
         <Notice>
-          {pendingChoices.length === 1
-            ? <>Tienes postulaciones esperando en <Link to={`/publicaciones/${pendingChoices[0]!.id}`}>{pendingChoices[0]!.title}</Link>. Elige a un tutor para agendar.</>
-            : <>Tienes postulaciones esperando en {pendingChoices.length} solicitudes. Elige un tutor en cada una para agendar.</>}
+          <span>
+            {pendingChoices.length === 1
+              ? <>Tienes postulaciones esperando en <Link to={`/publicaciones/${pendingChoices[0]!.id}`}>{pendingChoices[0]!.title}</Link>. Elige a un tutor para agendar.</>
+              : <>Tienes postulaciones esperando en {pendingChoices.length} solicitudes. Elige un tutor en cada una para agendar.</>}
+          </span>
         </Notice>
       ) : null}
 
