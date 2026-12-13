@@ -1,5 +1,7 @@
 .box { display: grid; gap: var(--s-2); }
 .box:empty { display: none; }
+/* Reciben el foco por código (tabIndex -1) solo para no perderlo; no son controles. */
+.box:focus, .warn:focus { outline: none; }
 .question {
   display: grid;
   gap: var(--s-2);
