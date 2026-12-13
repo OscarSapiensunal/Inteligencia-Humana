@@ -33,6 +33,7 @@ export interface SignUpInput {
 }
 
 export interface AuthRepository {
+  /** null si no hay sesión o ya no es válida. Lanza si el servidor no responde: eso no cierra la sesión. */
   currentAccount(): Promise<Account | null>;
   signInWithGoogle(credential: string): Promise<SignInResult>;
   completeSignUp(input: SignUpInput): Promise<Account>;

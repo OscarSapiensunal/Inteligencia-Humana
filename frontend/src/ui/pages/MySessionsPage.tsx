@@ -15,6 +15,7 @@ import { PaymentBox } from '@/ui/components/PaymentBox';
 import { TutorPayoutBox } from '@/ui/components/TutorPayoutBox';
 import { LearnerPayoutNote } from '@/ui/components/LearnerPayoutNote';
 import { SessionChat } from '@/ui/components/SessionChat';
+import { LoadError } from '@/ui/components/LoadError';
 import { Button, ButtonLink, Notice } from '@/ui/components/controls';
 import { firstName, formatCOP, formatDay, formatRange, modalityLabel, postTypeLabel } from '@/ui/lib/format';
 import { postulationMetaLine } from '@/ui/lib/postulationMeta';
@@ -76,6 +77,11 @@ export function MySessionsPage() {
         </Notice>
       ) : null}
 
+      {incoming.error ? (
+        <LoadError level={2} title="No pudimos revisar si tienes solicitudes nuevas." error={incoming.error}
+          onRetry={incoming.reload} retrying={incoming.loading} />
+      ) : null}
+
       {incoming.data?.length ? (
         <section className={s.section} aria-labelledby="recibidas">
           <h2 id="recibidas" className={s.h2}>Solicitudes para ti</h2>
@@ -102,7 +108,10 @@ export function MySessionsPage() {
 
       <section className={s.section} aria-labelledby="agenda">
         <h2 id="agenda" className={s.h2}>Agenda</h2>
-        {agenda.loading && !agenda.data ? <p className={s.muted}>Cargando…</p> : upcoming.length === 0 ? (
+        {agenda.error ? (
+          <LoadError level={3} title="No pudimos cargar tu agenda." error={agenda.error}
+            onRetry={agenda.reload} retrying={agenda.loading} />
+        ) : agenda.loading && !agenda.data ? <p className={s.muted}>Cargando…</p> : upcoming.length === 0 ? (
           <div className={s.empty}>
             <p>No tienes tutorías agendadas.</p>
             <div className={s.row}>
@@ -122,7 +131,10 @@ export function MySessionsPage() {
       <div className={s.cols}>
         <section className={s.section} aria-labelledby="publicaciones">
           <h2 id="publicaciones" className={s.h2}>Mis publicaciones</h2>
-          {myPosts.data?.length === 0 ? <p className={s.muted}>Aún no has publicado nada.</p> : (
+          {myPosts.error ? (
+            <LoadError level={3} title="No pudimos cargar tus publicaciones." error={myPosts.error}
+              onRetry={myPosts.reload} retrying={myPosts.loading} />
+          ) : !myPosts.data ? <p className={s.muted}>Cargando…</p> : myPosts.data.length === 0 ? <p className={s.muted}>Aún no has publicado nada.</p> : (
             <ul className={s.list}>
               {myPosts.data?.map((p) => (
                 <li key={p.id}>
@@ -143,7 +155,10 @@ export function MySessionsPage() {
 
         <section className={s.section} aria-labelledby="postulaciones">
           <h2 id="postulaciones" className={s.h2}>Mis postulaciones</h2>
-          {myResponses.data?.length === 0 ? <p className={s.muted}>No te has postulado a ninguna solicitud.</p> : (
+          {myResponses.error ? (
+            <LoadError level={3} title="No pudimos cargar tus postulaciones." error={myResponses.error}
+              onRetry={myResponses.reload} retrying={myResponses.loading} />
+          ) : !myResponses.data ? <p className={s.muted}>Cargando…</p> : myResponses.data.length === 0 ? <p className={s.muted}>No te has postulado a ninguna solicitud.</p> : (
             <ul className={s.list}>
               {myResponses.data?.map((r) => (
                 <li key={r.id}>

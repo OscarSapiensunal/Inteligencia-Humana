@@ -6,6 +6,7 @@ import { useCatalog } from '@/application/useCatalog';
 import type { Modality, PostFilters, PostType } from '@/domain/types';
 import { Flyer } from '@/ui/components/Flyer';
 import { Button, ButtonLink, Segmented } from '@/ui/components/controls';
+import { LoadError } from '@/ui/components/LoadError';
 import s from './BoardPage.module.css';
 
 type TypeFilter = 'ALL' | PostType;
@@ -52,9 +53,12 @@ export function BoardPage() {
     <div className="container">
       <header className={s.head}>
         <h1 className={s.title}>Cartelera</h1>
-        <p className={s.sub}>
-          {loading && !data ? 'Cargando publicaciones…' : `${data?.length ?? 0} publicaciones abiertas`}
-        </p>
+        {/* Si la API falla no hay un número que mostrar: "0 publicaciones" haría creer que no hay ninguna. */}
+        {error ? null : (
+          <p className={s.sub}>
+            {loading && !data ? 'Cargando publicaciones…' : `${data?.length ?? 0} publicaciones abiertas`}
+          </p>
+        )}
       </header>
 
       <div className={s.filters} role="search" aria-label="Filtrar la cartelera">
@@ -97,11 +101,7 @@ export function BoardPage() {
       </div>
 
       {error ? (
-        <div className={s.empty}>
-          <h2>No pudimos cargar la cartelera.</h2>
-          <p>Revisa tu conexión y vuelve a intentarlo.</p>
-          <Button onClick={reload}>Reintentar</Button>
-        </div>
+        <LoadError title="No pudimos cargar la cartelera." error={error} onRetry={reload} retrying={loading} />
       ) : data && data.length === 0 ? (
         <div className={s.empty}>
           <h2>Nada clavado con esos filtros.</h2>

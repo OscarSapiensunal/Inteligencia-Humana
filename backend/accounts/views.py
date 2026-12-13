@@ -123,10 +123,14 @@ class MyTutorProfile(APIView):
 
 
 class PublicAccount(generics.RetrieveAPIView):
-    """GET /accounts/<id>/ — perfil público, con su perfil de tutor si lo tiene (HU-07)."""
+    """GET /accounts/<id>/ — perfil público, con su perfil de tutor si lo tiene (HU-07).
+
+    La cuenta de administración local no es una persona de la comunidad: no tiene perfil público (404).
+    """
     serializer_class = TutorCardSerializer
     permission_classes = [permissions.AllowAny]
     queryset = (Account.objects.filter(is_active=True)
+                .exclude(is_admin=True, is_local_admin=True)
                 .select_related('tutor_profile')
                 .prefetch_related('tutor_profile__subjects', 'tutor_profile__availability')
                 .annotate(completed_tutorings=completed_as_tutor(), **rating_annotations()))
