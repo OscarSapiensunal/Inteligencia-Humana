@@ -32,3 +32,10 @@ export function canCancelSession(session: Pick<SessionView, 'status' | 'myRole' 
   if (session.post.capacity <= 1) return true;
   return session.myRole === 'TUTOR' || session.post.authorId === accountId;
 }
+
+/** La tutoría está pasando ahora: ya empezó, no ha terminado y sigue programada. */
+export function isInProgress(session: Pick<SessionView, 'status'> & { post: { startsAt: string; endsAt: string } },
+  now: Date = new Date()): boolean {
+  const t = now.getTime();
+  return session.status === 'SCHEDULED' && Date.parse(session.post.startsAt) <= t && t < Date.parse(session.post.endsAt);
+}

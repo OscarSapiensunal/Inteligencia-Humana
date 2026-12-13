@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { calendarSyncable, canCancelSession, sessionAccess } from './sessionAccess.ts';
+import { calendarSyncable, canCancelSession, isInProgress, sessionAccess } from './sessionAccess.ts';
 
 /** La tutoría de la captura: futura, de 2000 COP, aprendiz real sin pago, con Yony. */
 const captured = { id: '7', paymentRequired: true };
@@ -49,4 +49,14 @@ test('nadie cancela una tutoría que ya empezó o ya terminó', () => {
 test('nadie cancela dentro de los 15 minutos previos al inicio', () => {
   const insideWindow = '2026-12-09T09:12:00-05:00';
   assert.equal(canCancelSession(cancelSession({ myRole: 'TUTOR', startsAt: insideWindow }), 'tutor-1', NOW), false);
+});
+
+test('en curso: solo entre la hora de inicio y la de fin, y si sigue programada', () => {
+  const post = { startsAt: '2026-12-14T15:00:00Z', endsAt: '2026-12-14T16:00:00Z' };
+  const at = (iso: string) => new Date(iso);
+  assert.equal(isInProgress({ status: 'SCHEDULED', post }, at('2026-12-14T14:59:00Z')), false);
+  assert.equal(isInProgress({ status: 'SCHEDULED', post }, at('2026-12-14T15:00:00Z')), true);
+  assert.equal(isInProgress({ status: 'SCHEDULED', post }, at('2026-12-14T15:59:00Z')), true);
+  assert.equal(isInProgress({ status: 'SCHEDULED', post }, at('2026-12-14T16:00:00Z')), false);
+  assert.equal(isInProgress({ status: 'CANCELLED', post }, at('2026-12-14T15:30:00Z')), false);
 });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
@@ -7,7 +7,7 @@ import type { PostStatus, SessionView } from '@/domain/types';
 import { sessionToEvent } from '@/domain/calendar';
 import { cancelWindowOpen } from '@/domain/rules';
 import { standingNotice } from '@/domain/attendance';
-import { canCancelSession, sessionAccess } from '@/domain/sessionAccess';
+import { canCancelSession, isInProgress, sessionAccess } from '@/domain/sessionAccess';
 import { CalendarStatus } from '@/ui/components/CalendarStatus';
 import { appUrl } from '@/ui/lib/appUrl';
 import { markPromotionSeen, unseenPromotions } from '@/application/promotions';
@@ -236,7 +236,8 @@ function AgendaItem({ session, onChange }: { session: SessionView; onChange(): v
   const access = sessionAccess(session);
   const autoPending = access.calendar && calendar.enabled && session.status === 'SCHEDULED'
     && Date.parse(session.post.startsAt) > Date.now() && !inCalendar;
-  const nowMs = Date.now();
+  const nowMs = useMinuteClock();
+  const live = isInProgress(session, new Date(nowMs));
   const cancelable = canCancelSession(session, account!.id, nowMs);
   const cancelWindow = cancelWindowOpen(session.post, new Date(nowMs));
 
@@ -248,7 +249,10 @@ function AgendaItem({ session, onChange }: { session: SessionView; onChange(): v
         <span className={s.dow}>{d.toLocaleDateString('es-CO', { month: 'short' }).replace('.', '')}</span>
       </div>
       <div className={s.slotBody}>
-        <p className={s.role} data-role={session.myRole}>{teaching ? 'Enseñas' : 'Aprendes'}</p>
+        <div className={s.tags}>
+          <p className={s.role} data-role={session.myRole}>{teaching ? 'Enseñas' : 'Aprendes'}</p>
+          {live ? <p className={s.live}>En curso</p> : null}
+        </div>
         <h3><Link to={`/publicaciones/${p.id}`}>{p.title}</Link></h3>
         <p className={s.meta}>
           {[
@@ -306,4 +310,17 @@ function AgendaItem({ session, onChange }: { session: SessionView; onChange(): v
       </div>
     </li>
   );
+}
+
+/**
+ * La hora actual, puesta al día cada minuto. Así "En curso", el aviso de cancelación y la pregunta de
+ * asistencia cambian solos al llegar la hora, sin recargar la página.
+ */
+function useMinuteClock(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
