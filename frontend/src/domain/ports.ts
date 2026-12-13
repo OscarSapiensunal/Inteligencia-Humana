@@ -5,7 +5,7 @@
  */
 import type {
   AdminRefund,
-  Account, AdminMetrics, AttendanceStanding, AdminReview, MyReview, NotificationList, ReviewStatus, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, ID, PostFilters,
+  Account, AdminMetrics, AttendanceStanding, AdminReview, MyReview, NotificationList, ReviewStatus, TutorReviews, AssistantResult, AdminAccount, AdminSubject, AuditPage, Category, Page, SubjectDraft, ChatMessage, CheckoutLink, ID, PostFilters,
   PostResponseView, PostView, SessionPayments, SessionView, Subject, SyntheticDataStatus,
   TutorApproval, TutorCard, TutorFilters, TutorProfile, TutorReview, PublicAccountDetail, WaitlistEntry,
   AdminPayout, LearnerPayoutView, PayoutStatus, TutorPayoutView,
@@ -92,6 +92,8 @@ export interface CatalogRepository {
 
 export interface PostRepository {
   list(filters?: PostFilters): Promise<PostView[]>;
+  /** Una página de la cartelera con su total (`count`). Páginas desde 1. */
+  listPage(filters: PostFilters, page: number, pageSize: number): Promise<Page<PostView>>;
   get(id: ID): Promise<PostView>;
   create(authorId: ID, draft: PostDraft): Promise<PostView>;
   cancel(actorId: ID, postId: ID): Promise<void>;
@@ -122,6 +124,8 @@ export interface SessionRepository {
 export interface ProfileRepository {
   publicAccount(id: ID): Promise<PublicAccountDetail>;
   searchTutors(filters?: TutorFilters): Promise<TutorCard[]>;
+  /** Una página de la búsqueda de tutores con su total (`count`). Páginas desde 1. */
+  searchTutorsPage(filters: TutorFilters, page: number, pageSize: number): Promise<Page<TutorCard>>;
   saveTutorProfile(accountId: ID, profile: Pick<TutorProfile, 'bio' | 'subjectIds' | 'availability' | 'active'>): Promise<Account>;
   /** Programa, semestre y teléfono de la propia cuenta. El teléfono es privado (ver types.ts). */
   saveAccountDetails(accountId: ID, details: AccountDetailsDraft): Promise<Account>;
@@ -147,6 +151,16 @@ export interface AdminRepository {
   /** Aprueba o rechaza. Rechazar exige un motivo de al menos 5 caracteres, que verá el tutor. */
   reviewTutor(accountId: ID, decision: { approve: boolean; reason: string }): Promise<TutorReview>;
   audit(filters?: { action?: string; page?: number }): Promise<AuditPage>;
+  /** Cuentas por nombre o correo (vacío: todas), de la más reciente. Páginas desde 1. */
+  accounts(filters?: { q?: string; page?: number }): Promise<Page<AdminAccount>>;
+  /** Activa o desactiva una cuenta. No se desactiva a un administrador ni a una misma. */
+  setAccountActive(id: ID, active: boolean, reason?: string): Promise<AdminAccount>;
+  /** Todas las materias del catálogo con su uso. */
+  subjects(): Promise<AdminSubject[]>;
+  createSubject(draft: SubjectDraft): Promise<AdminSubject>;
+  updateSubject(id: ID, draft: SubjectDraft): Promise<AdminSubject>;
+  /** Borra una materia sin uso. Con publicaciones o tutores, el servidor responde 409. */
+  deleteSubject(id: ID): Promise<void>;
   /** Tablero de métricas. Materia, tutor y estado acotan tutorías, cobros y cancelaciones. */
   metrics(filters?: MetricsFilters): Promise<AdminMetrics>;
   /** Publicaciones recientes para elegir cuál revisar (texto opcional: título, autor o materia). */

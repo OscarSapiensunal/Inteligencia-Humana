@@ -12,6 +12,8 @@ from rest_framework.views import APIView
 
 from config.cache import invalidate_public
 from config.errors import DomainError
+from config.pagination import PageRequest, page_payload, page_request
+from config.search import match_words
 
 from . import audit
 from .models import Account, AdminAuditLog, TutorProfile
@@ -138,3 +140,80 @@ class AuditLogList(APIView):
         rows = qs[(page - 1) * PAGE_SIZE: page * PAGE_SIZE]
         return Response({'count': total, 'page': page, 'page_size': PAGE_SIZE,
                          'results': AuditLogSerializer(rows, many=True).data})
+
+
+ACCOUNT_SEARCH_FIELDS = ('full_name', 'email')
+ACCOUNT_PAGE_SIZE = 20
+
+
+def is_protected_account(account: Account) -> bool:
+    """Cuentas de administración: no se pueden desactivar desde la app."""
+    return bool(account.is_admin or account.is_local_admin or account.is_superuser)
+
+
+class AccountAdminSerializer(serializers.ModelSerializer):
+    """Una cuenta en el listado de administración."""
+    id = serializers.CharField(read_only=True)
+    role = serializers.CharField(source='active_role', read_only=True)
+    tutor_status = serializers.SerializerMethodField()
+    protected = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Account
+        fields = ['id', 'full_name', 'email', 'faculty', 'program', 'role', 'is_active', 'protected',
+                  'tutor_status', 'date_joined']
+
+    def get_tutor_status(self, obj):
+        profile = getattr(obj, 'tutor_profile', None)
+        return profile.approval_status if profile else None
+
+    def get_protected(self, obj):
+        return is_protected_account(obj)
+
+
+class AccountAdminList(APIView):
+    """GET /admin/accounts/?q=&page=&page_size= (HU-18): cuentas por nombre o correo, de la más reciente."""
+    permission_classes = [IsPlatformAdmin]
+
+    def get(self, request):
+        p = request.query_params
+        qs = Account.objects.select_related('tutor_profile').order_by('-date_joined', '-pk')
+        qs = match_words(qs, p.get('q'), *ACCOUNT_SEARCH_FIELDS)
+        request_page = page_request(p) or PageRequest(1, ACCOUNT_PAGE_SIZE)
+        return Response(page_payload(qs, request_page,
+                                     lambda rows: AccountAdminSerializer(rows, many=True).data))
+
+
+class AccountActiveInput(serializers.Serializer):
+    active = serializers.BooleanField()
+    reason = serializers.CharField(max_length=300, required=False, allow_blank=True, default='')
+
+
+class AccountActiveToggle(APIView):
+    """POST /admin/accounts/<id>/active/ {active: bool, reason?} (HU-18).
+
+    Una cuenta desactivada no puede entrar ni renovar su sesión, y deja de aparecer en la búsqueda pública.
+    No se desactiva a un administrador ni a la propia cuenta. Cada cambio queda en la auditoría.
+    """
+    permission_classes = [IsPlatformAdmin]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        s = AccountActiveInput(data=request.data)
+        s.is_valid(raise_exception=True)
+        active = s.validated_data['active']
+        account = get_object_or_404(Account.objects.select_related('tutor_profile').select_for_update(), pk=pk)
+        if not active and account.pk == request.user.pk:
+            raise DomainError('SELF', 'No puedes desactivar tu propia cuenta.')
+        if not active and is_protected_account(account):
+            raise DomainError('PROTECTED', 'No se puede desactivar una cuenta de administración.')
+        if account.is_active != active:
+            account.is_active = active
+            account.save(update_fields=['is_active'])
+            audit.record_on_account(
+                request.user,
+                AdminAuditLog.Action.ACCOUNT_ACTIVATED if active else AdminAuditLog.Action.ACCOUNT_DEACTIVATED,
+                account, detail=s.validated_data['reason'].strip())
+            invalidate_public()  # la búsqueda de tutores y las cuentas públicas cambian
+        account = Account.objects.select_related('tutor_profile').get(pk=account.pk)
+        return Response(AccountAdminSerializer(account).data)

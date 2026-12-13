@@ -1,6 +1,7 @@
 /** Perfiles públicos, tutores y datos de cuenta en el adaptador en memoria. */
 import type { ProfileRepository } from '@/domain/ports';
 import type { TutorCard } from '@/domain/types';
+import { pageOf } from '@/domain/pagination';
 import {
   DomainError, validateAccountDetails, type AccountDetailsDraft,
 } from '@/domain/rules';
@@ -15,7 +16,7 @@ export function createProfilesMock(ctx: MockContext): ProfileRepository {
     ...toReputed(a), program: a.program, semester: a.semester ?? null, tutorProfile: a.tutorProfile!,
   });
 
-  return {
+  const repo: ProfileRepository = {
     async publicAccount(id) {
       const a = stored(id);
       // Igual que GET /accounts/<id>/: la cuenta de administración no es un perfil de la comunidad.
@@ -35,6 +36,9 @@ export function createProfilesMock(ctx: MockContext): ProfileRepository {
         .sort((a, b) => a.fullName.localeCompare(b.fullName))
         .map(toTutorCard);
       return delay(tutors);
+    },
+    async searchTutorsPage(filters, page, pageSize) {
+      return pageOf(await repo.searchTutors(filters), page, pageSize);
     },
     async saveTutorProfile(accountId, profile) {
       const a = stored(accountId);
@@ -64,4 +68,5 @@ export function createProfilesMock(ctx: MockContext): ProfileRepository {
       return delay(withReputation(a));
     },
   };
+  return repo;
 }

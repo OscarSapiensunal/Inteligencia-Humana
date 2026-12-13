@@ -17,7 +17,12 @@ from .models import SessionMessage, TutoringSession
 MAX_LENGTH = 500
 PAGE = 100
 
-_EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')
+# Correo: parte local, '@' y dominio con al menos un punto. No se usa una sola regex porque
+# `[\w.+-]+@...` vuelve a recorrer la parte local desde cada posición, y eso es cuadrático con
+# textos largos sin '@' (alerta de CodeQL py/polynomial-redos). Se busca cada '@' una sola vez.
+_AT = re.compile('@')
+_LOCAL_CHAR = re.compile(r'[\w.+-]')
+_DOMAIN = re.compile(r'[\w-]+(?:\.[\w-]+)+')
 # Redes y mensajería: llevan la conversación (y los pagos) fuera de la plataforma.
 _CONTACT_LINK = re.compile(
     r'(?:https?://)?(?:www\.)?(?:wa\.me|api\.whatsapp\.com|chat\.whatsapp\.com|t\.me|telegram\.me|'
@@ -44,9 +49,35 @@ def _mask_number(match: re.Match) -> str:
     return HIDDEN_CARD if 13 <= len(digits) <= 19 else HIDDEN_NUMBER
 
 
+def _mask_emails(text: str) -> str:
+    """Reemplaza correos por HIDDEN_EMAIL. Mismo resultado que `[\\w.+-]+@[\\w-]+(?:\\.[\\w-]+)+` con re.sub.
+
+    Un correo válido tiene su '@' como único separador, así que cada '@' se revisa una vez: se
+    retrocede por su parte local (sin pasar del fin del correo anterior) y se busca el dominio.
+    Cada carácter se recorre a lo sumo dos veces, así que el tiempo es lineal.
+    """
+    parts: list[str] = []
+    last = 0  # fin del último correo oculto: lo que sigue ya no puede formar parte de otro
+    for at in _AT.finditer(text):
+        end = at.start()
+        start = end
+        while start > last and _LOCAL_CHAR.match(text, start - 1):
+            start -= 1
+        if start == end:
+            continue
+        domain = _DOMAIN.match(text, end + 1)
+        if domain is None:
+            continue
+        parts.append(text[last:start])
+        parts.append(HIDDEN_EMAIL)
+        last = domain.end()
+    parts.append(text[last:])
+    return ''.join(parts)
+
+
 def mask_sensitive(text: str) -> tuple[str, bool]:
     """Devuelve (texto sin datos sensibles, si se ocultó algo)."""
-    clean = _EMAIL.sub(HIDDEN_EMAIL, text)
+    clean = _mask_emails(text)
     clean = _CONTACT_LINK.sub(HIDDEN_LINK, clean)
     clean = _SECRET.sub(lambda m: f'{m.group(1)}{m.group(2)}{HIDDEN_SECRET}', clean)
     clean = _LONG_NUMBER.sub(_mask_number, clean)

@@ -7,7 +7,8 @@ import type {
 } from '@/domain/types';
 
 /** Cuenta tal como se guarda: el conteo de tutorías realizadas se calcula al leerla (ver MockRepositories). */
-export type StoredAccount = Omit<Account, 'completedTutorings' | 'ratingAvg' | 'ratingCount'>;
+/** `deactivated`: la administración la desactivó (HU-18). Opcional: las bases viejas no lo traen. */
+export type StoredAccount = Omit<Account, 'completedTutorings' | 'ratingAvg' | 'ratingCount'> & { deactivated?: boolean };
 
 /** HU-21: "asistió / no asistió" guardado en la demo (lo que el servidor guarda en AttendanceReport). */
 export interface StoredAttendance {

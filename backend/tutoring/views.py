@@ -10,6 +10,7 @@ from accounts.models import Account
 from accounts.services import get_tutor
 from config.cache import cached_public_list
 from config.errors import DomainError
+from config.pagination import page_payload, page_request
 from config.search import match_words
 from payments.guard import payment_pending_ids
 from reviews.models import Review
@@ -75,7 +76,7 @@ class PostList(APIView):
                                   cacheable=not p.get('author_id'))
         return Response(data)
 
-    def posts(self, request) -> list:
+    def posts(self, request) -> list | dict:
         services.expire_old_posts()
         p = request.query_params
         qs = post_queryset()
@@ -90,8 +91,11 @@ class PostList(APIView):
                 qs = qs.filter(**{field: p[field]})
         if p.get('category_id'):
             qs = qs.filter(subject__category_id=p['category_id'])
-        qs = match_words(qs, p.get('text'), *POST_SEARCH_FIELDS)
-        return list(PostViewSerializer(qs.order_by('starts_at'), many=True).data)
+        qs = match_words(qs, p.get('text'), *POST_SEARCH_FIELDS).order_by('starts_at', 'pk')
+        request_page = page_request(p)
+        if request_page is None:
+            return list(PostViewSerializer(qs, many=True).data)
+        return page_payload(qs, request_page, lambda rows: list(PostViewSerializer(rows, many=True).data))
 
     def post(self, request):
         s = PostInputSerializer(data=request.data)

@@ -19,4 +19,6 @@ urlpatterns = [
     path('admin/tutors/<int:pk>/approve/', admin_views.TutorApprove.as_view()),
     path('admin/tutors/<int:pk>/reject/', admin_views.TutorReject.as_view()),
     path('admin/audit/', admin_views.AuditLogList.as_view()),
+    path('admin/accounts/', admin_views.AccountAdminList.as_view()),
+    path('admin/accounts/<int:pk>/active/', admin_views.AccountActiveToggle.as_view()),
 ]
