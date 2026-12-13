@@ -6,7 +6,7 @@ import type {
   Account, AdminMetrics, AdminReview, AttendanceStanding, PostTimeline, TimelinePostRow, MyReview, NotificationList, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, PostFilters,
   PostResponseView, PostView, SessionPayments, SessionView, Subject, SyntheticDataStatus,
   TutorCard, TutorReview, PublicAccountDetail, WaitlistEntry, AdminPayout, LearnerPayoutView, TutorPayoutView,
-  PostPayment, ResponseResult, AdminRefund,
+  PostPayment, ResponseResult, AdminRefund, Page, AdminAccount, AdminSubject,
 } from '@/domain/types';
 import type { AssistantReply, ConfirmOutcome } from '@/domain/assistant';
 import type { DataRepositories, PayoutRequestInput, SignInResult } from '@/domain/ports';
@@ -108,6 +108,7 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
     },
     posts: {
       list: (f = {}) => boardList(f),
+      listPage: (f, page, pageSize) => http.get<Page<PostView>>(`/posts/${qs({ ...f, page, pageSize })}`),
       get: (id) => http.get<PostView>(`/posts/${id}/`),
       create: (_authorId, d) => changes(http.post<PostView>('/posts/', {
         type: d.type, subjectId: d.subjectId, title: d.title, description: d.description,
@@ -136,6 +137,7 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
     profiles: {
       publicAccount: (id) => http.get<PublicAccountDetail>(`/accounts/${id}/`),
       searchTutors: (f = {}) => http.get<TutorCard[]>(`/tutors/${qs(f)}`),
+      searchTutorsPage: (f, page, pageSize) => http.get<Page<TutorCard>>(`/tutors/${qs({ ...f, page, pageSize })}`),
       saveTutorProfile: (_a, profile) => changes(http.put<Account>('/accounts/me/tutor-profile/', {
         ...profile, availability: slotsToPayload(profile.availability),
       })),
@@ -151,6 +153,12 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
       reviewTutor: (id, d) => changes(http.post<TutorReview>(
         `/admin/tutors/${id}/${d.approve ? 'approve' : 'reject'}/`, { reason: d.reason.trim() })),
       audit: (f = {}) => http.get<AuditPage>(`/admin/audit/${qs(f)}`),
+      accounts: (f = {}) => http.get<Page<AdminAccount>>(`/admin/accounts/${qs(f)}`),
+      setAccountActive: (id, active, reason) => http.post<AdminAccount>(`/admin/accounts/${id}/active/`, { active, reason: (reason ?? '').trim() }),
+      subjects: () => http.get<AdminSubject[]>('/admin/subjects/'),
+      createSubject: (d) => changes(http.post<AdminSubject>('/admin/subjects/', { name: d.name.trim(), categoryId: d.categoryId })),
+      updateSubject: (id, d) => changes(http.put<AdminSubject>(`/admin/subjects/${id}/`, { name: d.name.trim(), categoryId: d.categoryId })),
+      deleteSubject: (id) => changes(http.delete<void>(`/admin/subjects/${id}/`)),
       metrics: (f = {}) => http.get<AdminMetrics>(`/admin/metrics/${qs(f)}`),
       timelinePosts: (text) => http.get<TimelinePostRow[]>(`/admin/timeline/posts/${qs({ text })}`),
       timeline: (postId) => http.get<PostTimeline>(`/admin/timeline/${qs({ postId })}`),

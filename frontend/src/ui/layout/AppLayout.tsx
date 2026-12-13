@@ -1,9 +1,10 @@
-import { Suspense } from 'react';
+import { Suspense, useRef, type MouseEvent } from 'react';
 import { NavLink, Outlet, Link, useLocation, useNavigate } from 'react-router-dom';
 import { useSession } from '@/application/SessionContext';
 import { usePendingCount } from '@/application/usePendingCount';
 import { useUnreadNotifications } from '@/application/useUnreadNotifications';
 import { ButtonLink } from '@/ui/components/controls';
+import { useRouteMeta } from '@/ui/lib/documentMeta';
 import { firstName } from '@/ui/lib/format';
 import { CalendarSyncBanner } from './CalendarSyncBanner';
 import { RouteBoundary } from './RouteBoundary';
@@ -15,10 +16,19 @@ export function AppLayout() {
   const pending = usePendingCount();
   const unread = useUnreadNotifications();
   const { pathname } = useLocation();
+  const mainRef = useRef<HTMLElement>(null);
+  useRouteMeta(pathname);
+
+  // El enlace solo desplaza la página. Además se mueve el foco al contenido, para que la siguiente tecla
+  // (Tab, lector de pantalla) empiece ahí y no al principio de la cabecera.
+  const skipToContent = (e: MouseEvent<HTMLAnchorElement>) => {
+    e.preventDefault();
+    mainRef.current?.focus();
+  };
 
   return (
     <div className={s.shell}>
-      <a className={s.skip} href="#contenido">Saltar al contenido</a>
+      <a className={s.skip} href="#contenido" onClick={skipToContent}>Saltar al contenido</a>
       <header className={s.header}>
         <div className={`container ${s.bar}`}>
           <Link to="/" className={s.brand} aria-label="Inteligencia Humana, inicio">
@@ -75,7 +85,7 @@ export function AppLayout() {
         </div>
       </header>
 
-      <main id="contenido" className={s.main}>
+      <main id="contenido" ref={mainRef} tabIndex={-1} className={s.main}>
         <div className="container">{account ? <CalendarSyncBanner /> : null}</div>
         <RouteBoundary resetKey={pathname}>
           <Suspense fallback={<p className={s.loading} role="status">Cargando…</p>}>

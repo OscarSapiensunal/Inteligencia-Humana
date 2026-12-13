@@ -402,6 +402,37 @@ export interface TutorReview {
   reviewedBy?: string | null;
 }
 
+/** Una cuenta en el panel de administración (listado y activación). */
+export interface AdminAccount {
+  id: ID;
+  fullName: string;
+  email: string;
+  faculty: string;
+  program: string;
+  /** Rol activo: LEARNER o TUTOR. */
+  role: string;
+  isActive: boolean;
+  /** Cuentas de administración: no se pueden desactivar. */
+  protected: boolean;
+  tutorStatus: TutorApproval | null;
+  dateJoined: string;
+}
+
+/** Materia del catálogo con cuántas publicaciones y tutores la usan (para decidir si se puede borrar). */
+export interface AdminSubject {
+  id: ID;
+  categoryId: ID;
+  categoryName: string;
+  name: string;
+  posts: number;
+  tutors: number;
+}
+
+export interface SubjectDraft {
+  name: string;
+  categoryId: ID;
+}
+
 export interface AuditEntry {
   id: ID;
   actorLabel: string;
@@ -410,6 +441,14 @@ export interface AuditEntry {
   targetLabel: string;
   detail: string;
   createdAt: ISODateTime;
+}
+
+/** Una página de una lista paginada del backend (`page` y `page_size` en la petición). */
+export interface Page<T> {
+  count: number;
+  page: number;
+  pageSize: number;
+  results: T[];
 }
 
 export interface AuditPage {

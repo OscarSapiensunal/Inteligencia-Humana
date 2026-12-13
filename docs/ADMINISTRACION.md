@@ -38,6 +38,38 @@ recibir solicitudes directas ni aparecer en la búsqueda. Los perfiles que ya ex
 
 Un tutor rechazado que corrige su perfil y lo guarda activo vuelve a "en revisión". También se puede revisar desde `/admin` → Perfiles de tutor.
 
+## Cuentas (HU-18)
+
+Desde `/admin` → **Cuentas** (o por API). Buscar por nombre o correo, sin importar mayúsculas ni tildes.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET admin/accounts/?q=&page=&page_size=` | Cuentas, de la más reciente. Responde `{count, page, page_size, results}`; `page_size` 20 por defecto, máximo 50. Cada cuenta trae `is_active`, `role`, `protected` (administración) y `tutor_status`. |
+| `POST admin/accounts/<id>/active/` `{active, reason?}` | Activa (`true`) o desactiva (`false`). El motivo es opcional y queda en la auditoría. |
+
+Reglas:
+
+- Una cuenta desactivada no puede entrar (ni con Google ni con correo), no renueva su sesión y deja de aparecer en la búsqueda de tutores.
+- No se desactiva a una cuenta de administración (`protected`) ni a la propia. Responde 400 con `PROTECTED` o `SELF`.
+- Repetir el mismo estado no cambia nada y no escribe otra fila en la auditoría.
+- Desactivar no cancela por sí solo las tutorías que la cuenta tenga agendadas.
+
+## Materias del catálogo (HU-19)
+
+Desde `/admin` → **Materias**. La cartelera y la búsqueda de tutores usan estos nombres.
+
+| Ruta | Qué hace |
+|---|---|
+| `GET admin/subjects/` | Todas las materias, con `posts` (publicaciones) y `tutors` (tutores que la enseñan). |
+| `POST admin/subjects/` `{name, category_id}` | Crea una materia (201). |
+| `PUT admin/subjects/<id>/` `{name, category_id}` | Edita nombre o área. La auditoría guarda el nombre anterior. |
+| `DELETE admin/subjects/<id>/` | Borra la materia (204) **solo si no tiene publicaciones ni tutores**. Si la tiene, responde 409 `IN_USE` con los números, y lo correcto es editarla. |
+
+- El nombre no se repite, sin distinguir mayúsculas ni tildes (409 `DUPLICATE`). Máximo 80 caracteres.
+- No hay desactivación: una materia en uso no cambia de forma silenciosa para quien ya la publicó o la enseña.
+
+Todas estas rutas exigen administrador: sin sesión responden 401 y sin permiso 403. Cada alta, cambio de estado, edición o borrado queda en la auditoría.
+
 ## Moderación de reseñas
 
 En el panel de administración, la pestaña **Reseñas** lista las calificaciones con quién las escribió y a quién. **Ocultar** pide un motivo (mínimo 5 caracteres):
@@ -48,7 +80,7 @@ la reseña deja de contar en el promedio del tutor y de verse en su perfil. **Re
 `GET admin/audit/?action=&actor_id=&page=1` (50 por página, lo más reciente primero). Cada fila dice quién (`actor_label`), qué (`action`),
 cuándo (`created_at`), sobre quién o qué (`target_type`, `target_id`, `target_label`) y el detalle (por ejemplo el motivo de un rechazo).
 
-Acciones registradas: ingreso de administrador, aprobar y rechazar tutores, activar y desactivar los datos de prueba, y marcar un reembolso como hecho.
+Acciones registradas: ingreso de administrador, aprobar y rechazar tutores, activar y desactivar los datos de prueba, marcar un reembolso como hecho, activar y desactivar cuentas, y crear, editar y borrar materias.
 El registro no se edita ni se borra desde la API ni desde `/admin`.
 
 ## Métricas

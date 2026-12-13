@@ -135,6 +135,11 @@ class AdminAuditLog(models.Model):
         PAYOUT_APPROVED = 'PAYOUT_APPROVED', 'Aprobó un pago a tutor'
         PAYOUT_REJECTED = 'PAYOUT_REJECTED', 'Rechazó un pago a tutor'
         PAYOUT_SENT = 'PAYOUT_SENT', 'Marcó un pago a tutor como enviado'
+        ACCOUNT_ACTIVATED = 'ACCOUNT_ACTIVATED', 'Activó una cuenta'
+        ACCOUNT_DEACTIVATED = 'ACCOUNT_DEACTIVATED', 'Desactivó una cuenta'
+        SUBJECT_CREATED = 'SUBJECT_CREATED', 'Creó una materia'
+        SUBJECT_UPDATED = 'SUBJECT_UPDATED', 'Editó una materia'
+        SUBJECT_DELETED = 'SUBJECT_DELETED', 'Borró una materia'
 
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                               related_name='+')

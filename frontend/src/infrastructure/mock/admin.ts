@@ -1,6 +1,12 @@
 /** Interruptor de datos de ejemplo (solo administradores) en el adaptador en memoria. */
 import type { AdminRepository } from '@/domain/ports';
-import type { AdminMetrics, AdminReview, SubjectMetric, SyntheticDataStatus, TutorMetric, TutorReview } from '@/domain/types';
+import type {
+  AdminAccount, AdminMetrics, AdminReview, AdminSubject, Page, SubjectDraft, SubjectMetric, SyntheticDataStatus,
+  TutorMetric, TutorReview,
+} from '@/domain/types';
+import { checkSubjectName, deleteBlockReason } from '@/domain/adminCatalog';
+import { pageOf } from '@/domain/pagination';
+import { matchesSearch } from '@/domain/search';
 import type { MetricsFilters } from '@/domain/ports';
 import { DomainError } from '@/domain/rules';
 import type { MockContext } from './mockContext';
@@ -9,7 +15,7 @@ import type { MockContext } from './mockContext';
 type PayoutAdminKeys = 'payouts' | 'approvePayout' | 'rejectPayout' | 'markPayoutSent' | 'payoutEvidence';
 
 export function createAdminMock(ctx: MockContext): Omit<AdminRepository, PayoutAdminKeys> {
-  const { db, delay, seedAccountIds } = ctx;
+  const { db, delay, seedAccountIds, save, nextId, now, stored } = ctx;
   /** Solo en memoria: el interruptor no sobrevive a recargar la página, y los datos de ejemplo siguen visibles. */
   let syntheticEnabled = true;
 
@@ -41,7 +47,80 @@ export function createAdminMock(ctx: MockContext): Omit<AdminRepository, PayoutA
   });
   const active = () => db.accounts.filter((a) => a.tutorProfile?.active);
 
+  const adminAccount = (a: ReturnType<typeof stored>): AdminAccount => ({
+    id: a.id, fullName: a.fullName, email: a.institutionalEmail, faculty: a.faculty ?? '', program: a.program ?? '',
+    role: a.activeRole, isActive: !a.deactivated, protected: a.isAdmin,
+    tutorStatus: a.tutorProfile ? (a.tutorProfile.approvalStatus ?? 'APPROVED') : null, dateJoined: now(),
+  });
+  const adminSubject = (x: (typeof db.subjects)[number]): AdminSubject => ({
+    id: x.id, categoryId: x.categoryId, categoryName: db.categories.find((c) => c.id === x.categoryId)?.name ?? '',
+    name: x.name,
+    posts: db.posts.filter((p) => p.subjectId === x.id).length,
+    tutors: db.accounts.filter((a) => a.tutorProfile?.subjectIds.includes(x.id)).length,
+  });
+  /** Mismo criterio que el servidor: sin distinguir mayúsculas ni acentos, y el nombre no se repite. */
+  const assertNewName = (name: string, exceptId?: string) => {
+    const clash = db.subjects.find((x) => x.id !== exceptId && x.name.toLowerCase() === name.toLowerCase());
+    if (clash) throw new DomainError('DUPLICATE', `Ya existe una materia llamada «${name}».`);
+  };
+  const subjectOrThrow = (id: string) => {
+    const found = db.subjects.find((x) => x.id === id);
+    if (!found) throw new DomainError('NOT_FOUND', 'Lo que buscas ya no existe.');
+    return found;
+  };
+
   return {
+    async accounts(filters = {}): Promise<Page<AdminAccount>> {
+      assertAdmin();
+      const rows = db.accounts
+        .filter((a) => matchesSearch(filters.q, a.fullName, a.institutionalEmail))
+        .map(adminAccount);
+      return delay(pageOf(rows, filters.page ?? 1, 20));
+    },
+    async setAccountActive(id, active) {
+      assertAdmin();
+      const me = db.currentAccountId;
+      const target = stored(id);
+      if (!active && id === me) throw new DomainError('SELF', 'No puedes desactivar tu propia cuenta.');
+      if (!active && target.isAdmin) throw new DomainError('PROTECTED', 'No se puede desactivar una cuenta de administración.');
+      target.deactivated = !active;
+      save();
+      return delay(adminAccount(target));
+    },
+    async subjects() {
+      assertAdmin();
+      return delay(db.subjects.map(adminSubject));
+    },
+    async createSubject(draft: SubjectDraft) {
+      assertAdmin();
+      const problem = checkSubjectName(draft.name);
+      if (problem) throw new DomainError('INVALID', problem);
+      assertNewName(draft.name.trim());
+      const subject = { id: nextId('sub'), categoryId: draft.categoryId, name: draft.name.trim() };
+      db.subjects.push(subject);
+      save();
+      return delay(adminSubject(subject));
+    },
+    async updateSubject(id, draft: SubjectDraft) {
+      assertAdmin();
+      const problem = checkSubjectName(draft.name);
+      if (problem) throw new DomainError('INVALID', problem);
+      const subject = subjectOrThrow(id);
+      assertNewName(draft.name.trim(), id);
+      subject.name = draft.name.trim();
+      subject.categoryId = draft.categoryId;
+      save();
+      return delay(adminSubject(subject));
+    },
+    async deleteSubject(id) {
+      assertAdmin();
+      const subject = subjectOrThrow(id);
+      const reason = deleteBlockReason(adminSubject(subject));
+      if (reason) throw new DomainError('IN_USE', reason);
+      db.subjects.splice(db.subjects.indexOf(subject), 1);
+      save();
+      return delay(undefined);
+    },
     async tutors(status) {
       assertAdmin();
       return delay(active().filter((a) => (a.tutorProfile!.approvalStatus ?? 'APPROVED') === status).map((a) => review(a.id)));

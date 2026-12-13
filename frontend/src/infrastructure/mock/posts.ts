@@ -6,6 +6,7 @@ import {
   type PostDraft,
 } from '../../domain/rules.ts';
 import { matchesSearch } from '../../domain/search.ts';
+import { pageOf } from '../../domain/pagination.ts';
 import type { MockContext } from './mockContext';
 import { confirmSeat, hasFreeSeat, scheduleBusy } from './reservations.ts';
 
@@ -30,7 +31,7 @@ export function createPostsMock(ctx: MockContext): PostRepository {
     id: r.id, postId: r.postId, status: r.status, price: p.price,
   });
 
-  return {
+  const repo: PostRepository = {
     async list(filters = {}) {
       refreshExpired();
       const rows = db.posts
@@ -47,6 +48,9 @@ export function createPostsMock(ctx: MockContext): PostRepository {
           matchesSearch(filters.text, p.title, p.description, p.subject.name, p.category.name, p.author.fullName))
         .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
       return delay(rows);
+    },
+    async listPage(filters, page, pageSize) {
+      return pageOf(await repo.list(filters), page, pageSize);
     },
     async get(id) {
       refreshExpired();
@@ -195,4 +199,5 @@ export function createPostsMock(ctx: MockContext): PostRepository {
       })));
     },
   };
+  return repo;
 }

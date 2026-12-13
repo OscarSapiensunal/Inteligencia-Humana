@@ -70,7 +70,7 @@ export function PostDetailPage() {
       </p>
       <div className={s.grid}>
         <div className={s.flyerCol}>
-          <Flyer post={p} variant="detail" tearing={tearing} />
+          <Flyer post={p} variant="detail" titleAs="h1" tearing={tearing} />
           {p.description ? (
             <section className={s.description} aria-label="Descripción">
               <p>{p.description}</p>

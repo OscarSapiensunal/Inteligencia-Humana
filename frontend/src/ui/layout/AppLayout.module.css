@@ -107,6 +107,8 @@
 .logout:hover { color: var(--ink); }
 
 .main { flex: 1; }
+/* Destino del salto al contenido: recibe el foco por script, sin marco visible. */
+.main:focus { outline: none; }
 
 /* Estado mientras descarga el código de una página. */
 .loading { padding-block: var(--s-8); text-align: center; color: var(--ink-soft); }

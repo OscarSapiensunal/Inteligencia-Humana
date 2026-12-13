@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from config.cache import invalidate_public, cached_public_list
 from config.errors import DomainError
+from config.pagination import page_payload, page_request
 from config.search import match_words
 from reviews.stats import rating_annotations
 from tutoring.models import completed_as_tutor
@@ -158,9 +159,15 @@ class TutorSearch(generics.ListAPIView):
 
     def list(self, request, *args, **kwargs):
         p = request.query_params
-        data = cached_public_list('tutors', request, p,
-                                  lambda: list(TutorCardSerializer(self.get_queryset(), many=True).data))
+        request_page = page_request(p)  # se valida antes de consultar o de guardar en caché
+        data = cached_public_list('tutors', request, p, lambda: self.build(request_page))
         return Response(data)
+
+    def build(self, request_page):
+        qs = self.get_queryset()
+        if request_page is None:
+            return list(TutorCardSerializer(qs, many=True).data)
+        return page_payload(qs, request_page, lambda rows: list(TutorCardSerializer(rows, many=True).data))
 
     def get_queryset(self):
         qs = (Account.objects.filter(is_active=True, tutor_profile__active=True,
@@ -176,7 +183,7 @@ class TutorSearch(generics.ListAPIView):
             # Tutores con una franja ese día de la semana o con franja de todos los días.
             qs = qs.filter(Q(tutor_profile__availability__weekday=weekday_param(p['weekday']))
                            | Q(tutor_profile__availability__weekday__isnull=True))
-        return qs.distinct().order_by('full_name')
+        return qs.distinct().order_by('full_name', 'pk')
 
 
 class FavoriteTutorToggle(APIView):

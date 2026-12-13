@@ -72,7 +72,9 @@ Las filas indican la release de cada historia.
 | HU-13 Cancelación (Release 2) | Hecho |
 | HU-14 a HU-16 Reseñas (calificar tras una tutoría realizada, promedio real, moderación por administración) | Hecho |
 | Centro de notificaciones dentro de la app (solicitudes, aceptaciones, cancelaciones, recordatorios) | Hecho |
-| HU-17 IA, HU-18 a HU-20 Administración | Pendiente (se usa el admin de Django) |
+| HU-17 IA (asistente con RAG en /asistente), HU-20 Supervisión y auditoría | Hecho |
+| HU-18 Cuentas (buscar, activar y desactivar), HU-19 Materias (crear, editar, borrar si no tienen uso) | Hecho en el panel `/admin` (ver [docs/ADMINISTRACION.md](docs/ADMINISTRACION.md)) |
+| HU-20 Administración | Pendiente (se usa el admin de Django) |
 
 Despliegue en un VPS arm64 con Docker, Postgres y Caddy (HTTPS): [docs/DESPLIEGUE-VPS.md](docs/DESPLIEGUE-VPS.md).
 
