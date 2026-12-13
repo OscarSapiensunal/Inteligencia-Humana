@@ -24,7 +24,10 @@ export function AttendanceBox({ session, onDone }: { session: SessionView; onDon
     <div className={s.box}>
       {session.myAttendance === false ? (
         <Notice>
-          Quedó registrado que no asististe a esta tutoría. Si es un error, escríbenos desde <Link to="/ayuda">Ayuda</Link>.
+          {/* Notice es flex: sin este span, el texto y el enlace quedarían separados como bloques. */}
+          <span>
+            Quedó registrado que no asististe a esta tutoría. Si es un error, escríbenos desde <Link to="/ayuda">Ayuda</Link>.
+          </span>
         </Notice>
       ) : null}
       {answered.map((c) => (
