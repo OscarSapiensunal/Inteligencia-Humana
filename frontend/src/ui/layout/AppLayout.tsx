@@ -89,7 +89,10 @@ export function AppLayout() {
         <div className="container">{account ? <CalendarSyncBanner /> : null}</div>
         <RouteBoundary resetKey={pathname}>
           <Suspense fallback={<p className={s.loading} role="status">Cargando…</p>}>
-            <Outlet />
+            {/* Cada cambio de ruta entra con una transición corta: el contenido no cambia de golpe. */}
+            <div key={pathname} className={s.page}>
+              <Outlet />
+            </div>
           </Suspense>
         </RouteBoundary>
       </main>

@@ -24,9 +24,7 @@ Cuando el backend Django esté listo, copia `.env.example` a `.env` y define
 
 ## Versión publicada
 
-https://camilog3.github.io/Inteligencia-Humana/ — se actualiza sola con cada push que toque
-`frontend/` (flujo `.github/workflows/deploy-pages.yml`). Usa los datos de ejemplo: cada visitante
-tiene su propia copia en su navegador.
+El frontend se publica en Vercel desde la rama `production`. Ver [docs/DESPLIEGUE-VPS.md](../docs/DESPLIEGUE-VPS.md#3-frontend-en-vercel).
 
 ## Flujo funcional
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useAsync } from '@/application/useAsync';
@@ -135,8 +135,10 @@ export function BoardPage() {
       ) : (
         <>
           <ul className={s.wall} aria-busy={loading}>
-            {data?.results.map((p) => (
-              <li key={p.id}><Flyer post={p} /></li>
+            {data?.results.map((p, i) => (
+              <li key={p.id} className="rise" style={{ '--delay': `${Math.min(i, 8) * 50}ms` } as CSSProperties}>
+                <Flyer post={p} />
+              </li>
             ))}
           </ul>
           {data ? <Pager page={data.page} pages={pageCount(data.count, data.pageSize)} label="Páginas de la cartelera" onPage={goToPage} /> : null}
