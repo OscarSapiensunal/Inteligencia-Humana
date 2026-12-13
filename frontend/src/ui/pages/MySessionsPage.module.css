@@ -140,3 +140,5 @@ a.item:hover .itemTitle { color: var(--pen); text-decoration: underline; }
   .timelineEvent { grid-template-columns: 1fr; gap: 0; }
   .timelineWhen { font-size: var(--t-12); }
 }
+
+.reviewNotice { margin-bottom: var(--s-4); }

@@ -60,20 +60,6 @@ export function MySessionsPage() {
     <div className={`container ${s.page}`}>
       <h1 className={s.title}>Mis tutorías</h1>
 
-      {absenceNotice ? <Notice tone={absenceNotice.tone}>{absenceNotice.text}</Notice> : null}
-
-      {toReview.length ? (
-        <Notice>
-          {/* Notice es flex: el span mantiene el texto y el enlace en una misma línea. */}
-          <span>
-            {toReview.length === 1
-              ? <>¿Cómo te fue en <strong>{toReview[0]!.post.title}</strong>? Califica al tutor: ayuda a otros a elegir.</>
-              : <>Tienes {toReview.length} tutorías por calificar. Tu opinión ayuda a otros a elegir tutor.</>}{' '}
-            <a href="#historial">Calificar ahora</a>
-          </span>
-        </Notice>
-      ) : null}
-
       {gotSeat.map((e) => (
         <Notice key={e.id} tone="success">
           <span>
@@ -136,6 +122,24 @@ export function MySessionsPage() {
 
       <section className={s.section} aria-labelledby="agenda">
         <h2 id="agenda" className={s.h2}>Agenda</h2>
+        {/* Estos avisos van dentro de la agenda: aparecen junto con ella y no empujan hacia abajo lo que ya se veía (CLS).
+            Las inasistencias se cargan aparte, pero esa consulta es mucho más corta que la de la agenda. */}
+        {agenda.data && absenceNotice ? (
+          <div className={s.reviewNotice}><Notice tone={absenceNotice.tone}>{absenceNotice.text}</Notice></div>
+        ) : null}
+        {toReview.length ? (
+          <div className={s.reviewNotice}>
+            <Notice>
+              {/* Notice es flex: el span mantiene el texto y el enlace en una misma línea. */}
+              <span>
+                {toReview.length === 1
+                  ? <>¿Cómo te fue en <strong>{toReview[0]!.post.title}</strong>? Califica al tutor: ayuda a otros a elegir.</>
+                  : <>Tienes {toReview.length} tutorías por calificar. Tu opinión ayuda a otros a elegir tutor.</>}{' '}
+                <a href="#historial">Calificar ahora</a>
+              </span>
+            </Notice>
+          </div>
+        ) : null}
         {agenda.error ? (
           <LoadError level={3} title="No pudimos cargar tu agenda." error={agenda.error}
             onRetry={agenda.reload} retrying={agenda.loading} />
