@@ -158,6 +158,7 @@ export function createPaymentsMock(ctx: MockContext): PaymentsRepository {
     const p = ctx.getPost(r.postId);
     if (learnerOf(p, r) !== me()) throw new DomainError('FORBIDDEN', 'Solo quien pidió la tutoría la paga.');
     ctx.assertCanSchedule(me()!);  // RF-34
+    if (r.responderId !== me()) ctx.assertCanSchedule(r.responderId, ctx.account(r.responderId).fullName.split(' ')[0]!);
     return startPayment(p.id, responseId);
   };
 

@@ -115,15 +115,21 @@ def _day_and_hour(dt: datetime) -> str:
 
 
 def schedule_blocker(account: Account, who: str = 'Tú') -> DomainError | None:
-    """RF-34: por qué esta persona no puede agendar tutorías nuevas ahora, o None si puede."""
+    """RF-34: por qué esta persona no puede agendar tutorías nuevas ahora, o None si puede.
+
+    `who` distinto de 'Tú' es la otra parte (p. ej. el tutor que se eligió): a ella no se le cuentan
+    las inasistencias de nadie, solo que esa persona no puede agendar por ahora.
+    """
     until = standing(account.pk)['blocked_until']
     if until is None:
         return None
-    subject = 'Tienes' if who == 'Tú' else f'{who} tiene'
+    if who != 'Tú':
+        return DomainError('ABSENCE_BLOCK', f'{who} no puede agendar tutorías nuevas por ahora. Elige a otra persona.',
+                           status.HTTP_409_CONFLICT)
     return DomainError(
         'ABSENCE_BLOCK',
-        f'{subject} {ABSENCE_LIMIT} inasistencias en los últimos {ABSENCE_PERIOD.days} días. '
-        f'{"Podrás" if who == "Tú" else "Podrá"} agendar tutorías nuevas desde el {_day_and_hour(until)}.',
+        f'Tienes {ABSENCE_LIMIT} inasistencias en los últimos {ABSENCE_PERIOD.days} días. '
+        f'Podrás agendar tutorías nuevas desde el {_day_and_hour(until)}.',
         status.HTTP_403_FORBIDDEN,
     )
 

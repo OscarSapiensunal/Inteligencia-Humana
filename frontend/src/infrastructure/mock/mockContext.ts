@@ -34,7 +34,8 @@ export interface MockContext {
   /** RF-34: inasistencias recientes de la cuenta y si puede agendar tutorías nuevas. */
   standing(accountId: ID): AttendanceStanding;
   /** RF-34: lanza el mismo error que el servidor si la cuenta no puede agendar tutorías nuevas. */
-  assertCanSchedule(accountId: ID): void;
+  /** RF-34. `who` es el nombre de la otra parte: a ella no se le cuentan las inasistencias (igual que el backend). */
+  assertCanSchedule(accountId: ID, who?: string): void;
   /** Cuenta guardada (para escribir). */
   stored(id: ID): StoredAccount;
   account(id: ID): Account;
@@ -75,8 +76,9 @@ export function createMockContext(): MockContext {
     });
     return standingFrom(records, accountId, new Date());
   };
-  const assertCanSchedule = (accountId: ID) => {
+  const assertCanSchedule = (accountId: ID, who?: string) => {
     const s = standing(accountId);
+    if (s.blockedUntil && who) throw new DomainError('ABSENCE_BLOCK', `${who} no puede agendar tutorías nuevas por ahora. Elige a otra persona.`);
     const when = (iso: string) => new Date(iso).toLocaleString('es-CO', { day: 'numeric', month: 'long', hour: 'numeric', minute: '2-digit' });
     if (s.blockedUntil) throw new DomainError('ABSENCE_BLOCK', standingNotice(s, when)!.text);
   };

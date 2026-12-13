@@ -244,6 +244,9 @@ def seat_blocker(post: Post, learner: Account, response: PostResponse | None = N
     """
     now = timezone.now()
     blocked = attendance.schedule_blocker(learner)  # RF-34: quien paga es quien toma el cupo o pidió la tutoría
+    if blocked is None and response is not None and response.responder_id != learner.pk:
+        # Solicitud: el tutor elegido pudo quedar bloqueado después de postularse.
+        blocked = attendance.schedule_blocker(response.responder, _first_name(response.responder))
     if blocked:
         return blocked
     if post.status in (Post.Status.CANCELLED, Post.Status.EXPIRED, Post.Status.DECLINED):
@@ -386,6 +389,8 @@ def accept(actor: Account, response_id: int) -> PostResponse:
     if post.status != Post.Status.OPEN or response.status != PENDING:
         raise DomainError('STATE', 'Esta postulación ya no se puede aceptar.')
     attendance.assert_can_schedule(actor)  # RF-34
+    # La otra parte se revisó al postularse, pero pudo quedar bloqueada mientras esperaba.
+    attendance.assert_can_schedule(response.responder, _first_name(response.responder))
     if post.starts_at <= timezone.now():
         raise DomainError('EXPIRED', 'La hora de esta solicitud ya pasó: no se puede aceptar.')
     assert_apply_window(post)
@@ -415,6 +420,7 @@ def answer_direct_request(tutor: Account, post_id: int, accepted: bool, *, charg
     now = timezone.now()
     if accepted:
         attendance.assert_can_schedule(tutor)  # RF-34: rechazar sí se puede
+        attendance.assert_can_schedule(post.author, _first_name(post.author))  # pudo quedar bloqueado al esperar
         if post.starts_at <= now:
             raise DomainError('EXPIRED', 'La hora de esta solicitud ya pasó: no se puede aceptar.')
         assert_apply_window(post)

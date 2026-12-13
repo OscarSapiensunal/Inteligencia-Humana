@@ -111,7 +111,10 @@ export function createPostsMock(ctx: MockContext): PostRepository {
       const p = getPost(postId);
       if (p.targetTutorId !== tutorId) throw new DomainError('FORBIDDEN', 'Esta solicitud no es para ti.');
       if (p.status !== 'OPEN') throw new DomainError('STATE', 'Esta solicitud ya fue respondida o venció.');
-      if (accept) ctx.assertCanSchedule(tutorId);  // RF-34: rechazar sí se puede
+      if (accept) {
+        ctx.assertCanSchedule(tutorId);  // RF-34: rechazar sí se puede
+        ctx.assertCanSchedule(p.authorId, account(p.authorId).fullName.split(' ')[0]!);  // pudo quedar bloqueado al esperar
+      }
       const base = { id: nextId('r'), postId, responderId: tutorId, message: '', createdAt: now(), respondedAt: now() };
       if (!accept) {
         db.responses.push({ ...base, status: 'REJECTED' });
@@ -173,6 +176,8 @@ export function createPostsMock(ctx: MockContext): PostRepository {
       if (p.authorId !== actorId) throw new DomainError('FORBIDDEN', 'Solo quien publicó puede elegir.');
       if (p.status !== 'OPEN' || r.status !== 'PENDING') throw new DomainError('STATE', 'Esta postulación ya no se puede aceptar.');
       ctx.assertCanSchedule(actorId);  // RF-34
+      // La otra parte se revisó al postularse, pero pudo quedar bloqueada mientras esperaba.
+      ctx.assertCanSchedule(r.responderId, account(r.responderId).fullName.split(' ')[0]!);
       // BR-10: ninguno de los dos puede tener otra tutoría en la franja.
       assertFree(actorId, p, 'Tú');
       assertFree(r.responderId, p, account(r.responderId).fullName.split(' ')[0]!);

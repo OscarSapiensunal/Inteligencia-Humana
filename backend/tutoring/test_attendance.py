@@ -249,3 +249,26 @@ class BlockTests(APITestCase):
         self.assertTrue(body['blocked_until'])
         self.client.force_authenticate(self.tutor)
         self.assertIsNone(self.client.get('/api/attendance/mine/').json()['blocked_until'])
+
+    def test_cannot_choose_someone_who_got_blocked_while_waiting(self):
+        """Quien se postuló y luego quedó bloqueado no se puede elegir. Al autor no se le cuentan sus inasistencias."""
+        author = testing.account('autor@unal.edu.co', 'Autora Dos')
+        request = Post.objects.create(author=author, type=Post.Type.REQUEST,
+                                      subject=self.tutor.tutor_profile.subjects.first(), title='Ayuda',
+                                      modality=Post.Modality.VIRTUAL, starts_at=testing.in_days(4),
+                                      ends_at=testing.in_days(4) + timedelta(hours=1), price=0)
+        response = services.respond(self.tutor, request.pk, 'Te ayudo con gusto con este tema del parcial.', charge=False)
+        for days in (1, 2, 3):  # después de postularse, la tutora falta tres veces
+            s = testing.scheduled_session(self.tutor, testing.account(f'y{days}@unal.edu.co', f'Y{days}'),
+                                          days=5 + days, price=0)
+            testing.move_to_past(s, hours_ago_end=24 * days)
+            AttendanceReport.objects.create(session=s, reporter=s.participants.get(role='LEARNER').account,
+                                            attendee=self.tutor, attended=False)
+        with self.assertRaises(DomainError) as ctx:
+            services.accept(author, response.pk)
+        self.assertEqual(ctx.exception.code, 'ABSENCE_BLOCK')
+        self.assertNotIn('inasistencias', ctx.exception.detail)
+        self.assertEqual(Post.objects.get(pk=request.pk).status, Post.Status.OPEN)
+        request.price = 20000
+        request.save(update_fields=['price'])
+        self.assertEqual(services.seat_blocker(request, author, response).code, 'ABSENCE_BLOCK')
