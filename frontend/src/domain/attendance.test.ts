@@ -1,0 +1,45 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { absenceStarts, attendanceWindow, standingFrom, standingNotice, type AttendanceRecord } from './attendance.ts';
+
+const NOW = new Date('2026-12-14T15:00:00Z');
+const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString();
+const post = (startH: number, endH: number) => ({
+  startsAt: new Date(NOW.getTime() + startH * 3_600_000).toISOString(),
+  endsAt: new Date(NOW.getTime() + endH * 3_600_000).toISOString(),
+});
+const absent = (sessionId: string, days: number, attendeeId = 'me'): AttendanceRecord =>
+  ({ sessionId, attendeeId, attended: false, sessionStartsAt: daysAgo(days) });
+
+test('la ventana se abre al empezar y se cierra 48 h después del fin', () => {
+  assert.equal(attendanceWindow(post(1, 2), undefined, NOW), 'before');
+  assert.equal(attendanceWindow(post(-0.5, 0.5), undefined, NOW), 'open');
+  assert.equal(attendanceWindow(post(-48, -47), undefined, NOW), 'open');
+  assert.equal(attendanceWindow(post(-50, -49), undefined, NOW), 'closed');
+});
+
+test('si el servidor manda el cierre, se usa ese', () => {
+  assert.equal(attendanceWindow(post(-3, -2), daysAgo(0.01), NOW), 'closed');
+});
+
+test('una inasistencia no cuenta si otra persona dijo que sí asistió', () => {
+  const records = [absent('s1', 1), { ...absent('s1', 1), attended: true }, absent('s2', 2)];
+  assert.deepEqual(absenceStarts(records, 'me', new Date(0)), [daysAgo(2)]);
+});
+
+test('dos reportes de la misma tutoría cuentan como una inasistencia', () => {
+  assert.equal(absenceStarts([absent('s1', 1), absent('s1', 1)], 'me', new Date(0)).length, 1);
+});
+
+test('tres inasistencias en 30 días bloquean hasta que la más antigua cumple 30 días', () => {
+  const s = standingFrom([absent('a', 1), absent('b', 2), absent('c', 3), absent('old', 40)], 'me', NOW);
+  assert.equal(s.absences, 3);
+  assert.equal(s.blockedUntil, new Date(Date.parse(daysAgo(3)) + 30 * 86_400_000).toISOString());
+});
+
+test('dos inasistencias no bloquean, pero se avisa', () => {
+  const s = standingFrom([absent('a', 1), absent('b', 2), absent('x', 1, 'otra')], 'me', NOW);
+  assert.equal(s.blockedUntil, null);
+  assert.equal(standingNotice(s, (x) => x)?.tone, 'info');
+  assert.equal(standingNotice(standingFrom([], 'me', NOW), (x) => x), null);
+});

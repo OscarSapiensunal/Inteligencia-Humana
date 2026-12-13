@@ -20,7 +20,7 @@ from accounts.models import Account, TutorProfile
 from config.cache import invalidates_public
 from config.errors import DomainError
 
-from . import lifecycle, signals
+from . import attendance, lifecycle, signals
 from .limits import (
     APPLY_DEADLINE_MINUTES, CANCEL_DEADLINE_MINUTES, CAPACITY_MAX, check_publish_limits,
 )
@@ -93,6 +93,7 @@ def validate_post(data: dict) -> None:
 
 @invalidates_public
 def create_post(author: Account, data: dict) -> Post:
+    attendance.assert_can_schedule(author)  # RF-34
     validate_post(data)
     check_publish_limits(data['price'], data.get('capacity', 1))
     if data['type'] == Post.Type.OFFER and not author.is_active_tutor:
@@ -106,6 +107,7 @@ def create_post(author: Account, data: dict) -> Post:
 @transaction.atomic
 def create_direct_request(author: Account, tutor: Account, data: dict) -> Post:
     """HU-08: pedirle la tutoría a un tutor concreto, dentro de su disponibilidad."""
+    attendance.assert_can_schedule(author)  # RF-34
     data = {**data, 'type': Post.Type.REQUEST, 'capacity': 1}
     validate_post(data)
     check_publish_limits(data['price'], 1)
@@ -189,6 +191,7 @@ def respond(actor: Account, post_id: int, message: str, *, charge: bool = True) 
         raise DomainError('OWN_POST', 'Es tu publicación.')  # BR-08
     if post.status != Post.Status.OPEN or post.target_tutor_id:
         raise DomainError('CLOSED', 'Esta publicación ya no recibe respuestas.')
+    attendance.assert_can_schedule(actor)  # RF-34
     assert_apply_open(post)
     if offer_author_rejected(post):
         raise DomainError('CLOSED', 'Esta publicación ya no recibe respuestas.')
@@ -240,6 +243,9 @@ def seat_blocker(post: Post, learner: Account, response: PostResponse | None = N
     Solicitud: `response` es la postulación o aceptación del tutor, y la persona que paga es quien la pidió.
     """
     now = timezone.now()
+    blocked = attendance.schedule_blocker(learner)  # RF-34: quien paga es quien toma el cupo o pidió la tutoría
+    if blocked:
+        return blocked
     if post.status in (Post.Status.CANCELLED, Post.Status.EXPIRED, Post.Status.DECLINED):
         return DomainError('CLOSED', 'Esta publicación ya no recibe respuestas.', status.HTTP_409_CONFLICT)
     try:
@@ -379,6 +385,7 @@ def accept(actor: Account, response_id: int) -> PostResponse:
         raise DomainError('FORBIDDEN', 'Solo quien publicó puede elegir.', status.HTTP_403_FORBIDDEN)
     if post.status != Post.Status.OPEN or response.status != PENDING:
         raise DomainError('STATE', 'Esta postulación ya no se puede aceptar.')
+    attendance.assert_can_schedule(actor)  # RF-34
     if post.starts_at <= timezone.now():
         raise DomainError('EXPIRED', 'La hora de esta solicitud ya pasó: no se puede aceptar.')
     assert_apply_window(post)
@@ -407,6 +414,7 @@ def answer_direct_request(tutor: Account, post_id: int, accepted: bool, *, charg
         raise DomainError('STATE', 'Esta solicitud ya fue respondida o venció.')
     now = timezone.now()
     if accepted:
+        attendance.assert_can_schedule(tutor)  # RF-34: rechazar sí se puede
         if post.starts_at <= now:
             raise DomainError('EXPIRED', 'La hora de esta solicitud ya pasó: no se puede aceptar.')
         assert_apply_window(post)

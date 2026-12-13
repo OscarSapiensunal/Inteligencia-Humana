@@ -17,6 +17,8 @@ urlpatterns = [
     path('sessions/<int:pk>/timeline/', views.SessionTimeline.as_view()),
     path('sessions/<int:pk>/cancel/', views.SessionCancel.as_view()),
     path('sessions/<int:pk>/confirm/', views.SessionConfirm.as_view()),
+    path('sessions/<int:pk>/attendance/', views.SessionAttendance.as_view()),
+    path('attendance/mine/', views.MyAttendance.as_view()),
     path('sessions/<int:pk>/messages/', views.SessionMessages.as_view()),
     path('posts/<int:pk>/leave/', views.OfferLeave.as_view()),
     path('posts/<int:pk>/waitlist/', views.OfferWaitlist.as_view()),

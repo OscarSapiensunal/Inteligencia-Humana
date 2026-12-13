@@ -3,7 +3,7 @@
  */
 import { slotsToPayload } from '@/domain/weekdaySlots';
 import type {
-  Account, AdminMetrics, AdminReview, PostTimeline, TimelinePostRow, MyReview, NotificationList, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, PostFilters,
+  Account, AdminMetrics, AdminReview, AttendanceStanding, PostTimeline, TimelinePostRow, MyReview, NotificationList, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, PostFilters,
   PostResponseView, PostView, SessionPayments, SessionView, Subject, SyntheticDataStatus,
   TutorCard, TutorReview, PublicAccountDetail, WaitlistEntry, AdminPayout, LearnerPayoutView, TutorPayoutView,
   PostPayment, ResponseResult, AdminRefund,
@@ -129,6 +129,9 @@ export function createHttpRepositories(baseUrl: string, options: { emailLogin?: 
     sessions: {
       mine: () => http.get<SessionView[]>('/sessions/mine/'),
       cancel: (_a, id) => http.post(`/sessions/${id}/cancel/`),
+      reportAttendance: (_a, id, attendeeId, attended) =>
+        http.post(`/sessions/${id}/attendance/`, { accountId: attendeeId, attended }),
+      attendanceStanding: () => http.get<AttendanceStanding>('/attendance/mine/'),
     },
     profiles: {
       publicAccount: (id) => http.get<PublicAccountDetail>(`/accounts/${id}/`),

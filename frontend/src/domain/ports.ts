@@ -5,7 +5,7 @@
  */
 import type {
   AdminRefund,
-  Account, AdminMetrics, AdminReview, MyReview, NotificationList, ReviewStatus, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, ID, PostFilters,
+  Account, AdminMetrics, AttendanceStanding, AdminReview, MyReview, NotificationList, ReviewStatus, TutorReviews, AssistantResult, AuditPage, Category, ChatMessage, CheckoutLink, ID, PostFilters,
   PostResponseView, PostView, SessionPayments, SessionView, Subject, SyntheticDataStatus,
   TutorApproval, TutorCard, TutorFilters, TutorProfile, TutorReview, PublicAccountDetail, WaitlistEntry,
   AdminPayout, LearnerPayoutView, PayoutStatus, TutorPayoutView,
@@ -113,6 +113,10 @@ export interface PostRepository {
 export interface SessionRepository {
   mine(accountId: ID): Promise<SessionView[]>;
   cancel(accountId: ID, sessionId: ID): Promise<void>;
+  /** HU-21: digo si la otra parte (`attendeeId`) asistió. Una sola vez, desde el inicio hasta 48 h después del fin. */
+  reportAttendance(accountId: ID, sessionId: ID, attendeeId: ID, attended: boolean): Promise<void>;
+  /** RF-34: mis inasistencias recientes y si puedo agendar tutorías nuevas. */
+  attendanceStanding(accountId: ID): Promise<AttendanceStanding>;
 }
 
 export interface ProfileRepository {

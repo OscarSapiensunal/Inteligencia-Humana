@@ -6,6 +6,7 @@ import { useAction, useAsync } from '@/application/useAsync';
 import type { PostStatus, SessionView } from '@/domain/types';
 import { sessionToEvent } from '@/domain/calendar';
 import { cancelWindowOpen } from '@/domain/rules';
+import { standingNotice } from '@/domain/attendance';
 import { canCancelSession, sessionAccess } from '@/domain/sessionAccess';
 import { CalendarStatus } from '@/ui/components/CalendarStatus';
 import { appUrl } from '@/ui/lib/appUrl';
@@ -15,9 +16,10 @@ import { PaymentBox } from '@/ui/components/PaymentBox';
 import { TutorPayoutBox } from '@/ui/components/TutorPayoutBox';
 import { LearnerPayoutNote } from '@/ui/components/LearnerPayoutNote';
 import { SessionChat } from '@/ui/components/SessionChat';
+import { AttendanceBox } from '@/ui/components/AttendanceBox';
 import { LoadError } from '@/ui/components/LoadError';
 import { Button, ButtonLink, Notice } from '@/ui/components/controls';
-import { firstName, formatCOP, formatDay, formatRange, modalityLabel, postTypeLabel } from '@/ui/lib/format';
+import { firstName, formatCOP, formatDay, formatRange, formatTime, modalityLabel, postTypeLabel } from '@/ui/lib/format';
 import { postulationMetaLine } from '@/ui/lib/postulationMeta';
 import { SessionTimelineList } from '@/ui/pages/SessionTimelineList';
 import s from './MySessionsPage.module.css';
@@ -38,6 +40,11 @@ export function MySessionsPage() {
   const myResponses = useAsync(() => posts.myResponses(id), [posts, id]);
   const incoming = useAsync(() => posts.incoming(id), [posts, id]);
   const answer = useAction(posts.answer);
+  // RF-34: un fallo aquí no debe tapar la página; sin dato no se muestra el aviso.
+  const standing = useAsync(() => sessions.attendanceStanding(id), [sessions, id]);
+  const absenceNotice = standing.data
+    ? standingNotice(standing.data, (iso) => `${formatDay(iso).toLowerCase()}, ${formatTime(iso)}`)
+    : null;
 
   const respond = async (postId: string, accept: boolean) => {
     if ((await answer.run(id, postId, accept)).ok) { incoming.reload(); agenda.reload(); }
@@ -51,6 +58,8 @@ export function MySessionsPage() {
   return (
     <div className={`container ${s.page}`}>
       <h1 className={s.title}>Mis tutorías</h1>
+
+      {absenceNotice ? <Notice tone={absenceNotice.tone}>{absenceNotice.text}</Notice> : null}
 
       {gotSeat.map((e) => (
         <Notice key={e.id} tone="success">
@@ -201,6 +210,7 @@ function PastItem({ session: x, onChange }: { session: SessionView; onChange(): 
         {x.status === 'CANCELLED' && calendar.syncedLink(x.id, account!.institutionalEmail) ? ' · Sigue en tu Google Calendar; se quitará al reconectar' : ''}
       </span>
       {x.timeline ? <SessionTimelineList timeline={x.timeline} /> : null}
+      <AttendanceBox session={x} onDone={onChange} />
       {x.post.price > 0 && x.myRole === 'TUTOR' ? <TutorPayoutBox session={x} /> : null}
       {x.post.price > 0 && x.myRole === 'LEARNER' ? <LearnerPayoutNote session={x} /> : null}
       <ReviewBox session={x} onDone={onChange} />
@@ -262,6 +272,7 @@ function AgendaItem({ session, onChange }: { session: SessionView; onChange(): v
           </button>
         ) : null}
         {chatOpen && access.chat ? <SessionChat sessionId={session.id} canWrite={session.status === 'SCHEDULED'} /> : null}
+        <AttendanceBox session={session} onDone={onChange} />
         {cancel.error ? <Notice tone="error">{cancel.error}</Notice> : null}
         {!cancelable && session.status === 'SCHEDULED' && !cancelWindow.ok ? (
           <p className={s.meta}>{cancelWindow.reason}</p>

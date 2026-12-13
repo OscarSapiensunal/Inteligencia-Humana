@@ -9,6 +9,15 @@ import type {
 /** Cuenta tal como se guarda: el conteo de tutorías realizadas se calcula al leerla (ver MockRepositories). */
 export type StoredAccount = Omit<Account, 'completedTutorings' | 'ratingAvg' | 'ratingCount'>;
 
+/** HU-21: "asistió / no asistió" guardado en la demo (lo que el servidor guarda en AttendanceReport). */
+export interface StoredAttendance {
+  sessionId: string;
+  reporterId: string;
+  attendeeId: string;
+  attended: boolean;
+  createdAt: string;
+}
+
 /** Reseña guardada en el adaptador en memoria (lo que el servidor guarda en la tabla de reseñas). */
 export interface StoredReview {
   id: string;
@@ -55,6 +64,8 @@ export interface MockDb {
   payouts?: StoredPayout[];
   /** Opcional: pagos en curso de la demo (checkout sin aprobar todavía). Clave: postId. */
   pendingPayments?: PendingPayment[];
+  /** Opcional: las bases guardadas antes de la asistencia (HU-21) no lo traen. */
+  attendance?: StoredAttendance[];
   currentAccountId: string | null;
   seq: number;
 }
