@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useAsync } from '@/application/useAsync';
@@ -112,7 +112,9 @@ export function TutorsPage() {
       ) : (
         <>
           <ul className={s.grid} aria-busy={loading}>
-            {data?.results.map((t) => <TutorItem key={t.id} tutor={t} subjectName={subjectName} />)}
+            {data?.results.map((t, i) => (
+              <TutorItem key={t.id} tutor={t} subjectName={subjectName} index={i} />
+            ))}
           </ul>
           {data ? <Pager page={data.page} pages={pageCount(data.count, data.pageSize)} label="Páginas de tutores" onPage={goToPage} /> : null}
         </>
@@ -121,9 +123,13 @@ export function TutorsPage() {
   );
 }
 
-function TutorItem({ tutor, subjectName }: { tutor: TutorCard; subjectName(id: string): string | undefined }) {
+function TutorItem({ tutor, subjectName, index }: {
+  tutor: TutorCard;
+  subjectName(id: string): string | undefined;
+  index: number;
+}) {
   return (
-    <li>
+    <li className="rise" style={{ '--delay': `${Math.min(index, 8) * 50}ms` } as CSSProperties}>
       <Link to={`/tutores/${tutor.id}`} className={s.card}>
         <div className={s.who}>
           <Avatar name={tutor.fullName} />
