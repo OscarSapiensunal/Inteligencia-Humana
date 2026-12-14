@@ -10,8 +10,8 @@ import s from './CalendarAutoSync.module.css';
 export function CalendarAutoSync({ state }: { state: AutoSyncState }) {
   if (!state.active) return null;
 
-  const pending = state.plan.create.length + state.plan.remove.length;
-  const hasNotice = state.busy || state.needsPermission || state.summary || state.errors.length > 0 || state.credentialBroken;
+  const hasNotice = state.busy || state.needsPermission || state.summary || state.errors.length > 0 || state.credentialBroken
+    || state.permissionError;
   if (!hasNotice) return null;
 
   return (
@@ -28,13 +28,17 @@ export function CalendarAutoSync({ state }: { state: AutoSyncState }) {
       {state.needsPermission ? (
         <Notice>
           <span className={s.actions}>
-            {pending === 1 ? 'Falta 1 tutoría por sincronizar con Google Calendar.' : `Faltan ${pending} tutorías por sincronizar con Google Calendar.`}
-            <Button size="small" tone="primary" disabled={state.busy} onClick={() => void state.reconnect()}>
+            {state.pending === 1 ? 'Falta 1 tutoría por sincronizar con Google Calendar.' : `Faltan ${state.pending} tutorías por sincronizar con Google Calendar.`}
+            <Button size="small" tone="primary" disabled={state.busy} onClick={() => void state.resync()}>
               Dar permiso a Google Calendar
             </Button>
           </span>
           {state.permissionError ? <p className={s.hint}>{state.permissionError}</p> : null}
         </Notice>
+      ) : null}
+
+      {state.permissionError && !state.needsPermission ? (
+        <Notice tone="error">{state.permissionError}</Notice>
       ) : null}
 
       {state.summary ? <Notice tone="success">{state.summary}</Notice> : null}

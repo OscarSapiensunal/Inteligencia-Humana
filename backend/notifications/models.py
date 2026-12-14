@@ -17,6 +17,8 @@ class Notification(models.Model):
         REMINDER_1H = 'REMINDER_1H', 'Recordatorio 1 hora antes'
         CANCELLED = 'CANCELLED', 'Aviso de cancelación'
         RESCHEDULED = 'RESCHEDULED', 'Aviso de nuevo horario'
+        # Un aprendiz entregó su cupo: la tutoría sigue. Va a quien entregó y al tutor (payload `for`).
+        SEAT_LEFT = 'SEAT_LEFT', 'Aviso de cupo entregado'
 
     class Status(models.TextChoices):
         PENDING = 'PENDING', 'En cola'

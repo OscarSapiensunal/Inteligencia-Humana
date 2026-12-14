@@ -6,11 +6,20 @@ import { useUnreadNotifications } from '@/application/useUnreadNotifications';
 import { ButtonLink } from '@/ui/components/controls';
 import { useRouteMeta } from '@/ui/lib/documentMeta';
 import { firstName } from '@/ui/lib/format';
-import { CalendarSyncBanner } from './CalendarSyncBanner';
+import { CalendarSyncBanner, CalendarSyncProvider } from './CalendarSyncBanner';
 import { RouteBoundary } from './RouteBoundary';
 import s from './AppLayout.module.css';
 
+/** Una sola sincronización de Calendar para toda la app: el banner y Mis tutorías comparten su estado. */
 export function AppLayout() {
+  return (
+    <CalendarSyncProvider>
+      <Shell />
+    </CalendarSyncProvider>
+  );
+}
+
+function Shell() {
   const { account, logout } = useSession();
   const navigate = useNavigate();
   const pending = usePendingCount();

@@ -82,6 +82,8 @@ export interface CalendarPort {
   syncedLink(sessionId: string, account: string): string | null;
   /** Inicio guardado al sincronizar (para detectar reprogramaciones). */
   syncedStartsAt(sessionId: string, account: string): string | null;
+  /** Ids de las tutorías que esta cuenta tiene sincronizadas desde este navegador (para quitar las huérfanas). */
+  syncedSessionIds(account: string): string[];
   /** Al cerrar sesión: olvida el permiso de Google de este navegador. */
   forgetAccess(): void;
   /**

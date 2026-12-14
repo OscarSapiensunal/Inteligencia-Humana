@@ -22,6 +22,7 @@ _TONE_BY_KIND = {
     K.REMINDER_1H: 'reminder',
     K.CANCELLED: 'cancelled',
     K.RESCHEDULED: 'rescheduled',
+    K.SEAT_LEFT: 'rescheduled',
 }
 
 
@@ -83,7 +84,11 @@ def _footer() -> list[str]:
         'Este mensaje es automático, no respondas a este correo.', 'Inteligencia Humana · Universidad Nacional de Colombia']
 
 
-def _head(kind: str) -> tuple[str, str]:
+def _head(kind: str, payload: dict) -> tuple[str, str]:
+    if kind == K.SEAT_LEFT:  # quien entregó y el tutor reciben el mismo tipo con textos distintos
+        if payload.get('for') == 'learner':
+            return ('Entregaste tu cupo', 'Tu cupo quedó entregado. Ya no estás en esta tutoría.')
+        return ('Un aprendiz entregó su cupo', 'La tutoría sigue para los demás aprendices.')
     return {
         K.CONFIRMATION: ('Tutoría agendada', 'Tu tutoría quedó agendada.'),
         K.REMINDER_24H: ('Tu tutoría es en 24 horas', 'Te recordamos que tu tutoría es mañana.'),
@@ -103,6 +108,8 @@ def _html_extra_lines(n: Notification) -> list[str]:
             extra.append(f'Horario anterior: {when(old_start, old_end)}')
     if n.kind == K.CANCELLED and post.price > 0:
         extra.append('Si ya habías pagado, la administración revisará la devolución.')
+    if n.kind == K.SEAT_LEFT and post.price > 0 and n.payload.get('for') == 'learner':
+        extra.append('Si ya pagaste, la administración revisará la devolución; no es automática.')
     return extra
 
 
@@ -128,15 +135,8 @@ def render(n: Notification) -> tuple[str, str, str]:
     post = n.session.post
     hello = f'Hola {_first_name(n.recipient.full_name, n.to_email)},'
     start = n.starts_at
-    head = _head(n.kind)
-    lines = [hello, '', head[1], '', *_details(n, start)]
-    if n.kind == K.RESCHEDULED and n.payload.get('old_starts_at'):
-        old_start = parse_datetime(n.payload['old_starts_at'])
-        old_end = parse_datetime(n.payload.get('old_ends_at') or '')
-        if old_start:
-            lines.append(f'Horario anterior: {when(old_start, old_end)}')
-    if n.kind == K.CANCELLED and post.price > 0:
-        lines.append('Si ya habías pagado, la administración revisará la devolución.')
+    head = _head(n.kind, n.payload)
+    lines = [hello, '', head[1], '', *_details(n, start), *_html_extra_lines(n)]
     text = '\n'.join(lines + [''] + _footer())
     html = _html_body(n, hello, head, start)
     return f'{head[0]}: {post.title}', text, html

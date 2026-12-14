@@ -53,6 +53,10 @@ export function createSyncedMarks(storage: KeyValueStorage, key = SYNCED_MARKS_K
       const raw = readAll()[accountKey(account)]?.[sessionId];
       return raw ? decode(raw).link : null;
     },
+    /** Tutorías sincronizadas por esta cuenta en este navegador. */
+    sessionIds(account: string): string[] {
+      return Object.keys(readAll()[accountKey(account)] ?? {});
+    },
     /** Hora de inicio con la que se sincronizó por última vez (si se guardó). */
     startsAt(account: string, sessionId: string): string | null {
       const raw = readAll()[accountKey(account)]?.[sessionId];
