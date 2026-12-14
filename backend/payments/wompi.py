@@ -23,7 +23,15 @@ TIMEOUT_SECONDS = 10
 
 
 class WompiError(Exception):
-    """Wompi no aceptó la operación o no respondió."""
+    """Wompi no aceptó la operación o no respondió.
+
+    `rejected=True` solo si Wompi no hizo la operación con certeza (4xx, sin llave, conexión que nunca se abrió).
+    Un 5xx o un timeout de lectura dejan la duda: la operación pudo hacerse.
+    """
+
+    def __init__(self, message: str, *, rejected: bool = True):
+        super().__init__(message)
+        self.rejected = rejected
 
 
 # Cada llave de Wompi lleva el entorno en el prefijo. Mezclar entornos (p. ej. llave pública de pruebas
@@ -116,8 +124,47 @@ def verify_event(event: dict, secret: str, header_checksum: str = '') -> bool:
     return hmac.compare_digest(expected.lower(), received.lower())
 
 
+MAX_DETAIL_CHARS = 200  # el motivo de Wompi, sin cortar la instrucción que se agrega después
+MAX_ERROR_CHARS = 300
+
+
+def redact(text: str) -> str:
+    """Quita de un texto cualquier llave o secreto configurado. Por si Wompi los repite en un mensaje de error."""
+    for name in ('WOMPI_PRIVATE_KEY', 'WOMPI_INTEGRITY_SECRET', 'WOMPI_EVENTS_SECRET',
+                 'WOMPI_PAYOUTS_API_KEY', 'WOMPI_PAYOUTS_EVENTS_SECRET'):
+        secret = getattr(settings, name, '')
+        if secret:
+            text = text.replace(secret, '[oculto]')
+    return text
+
+
+def _error_detail(r) -> str:
+    """Motivo que Wompi escribe en el cuerpo de un error (error.reason, error.messages...). Sin cabeceras."""
+    try:
+        body = r.json()
+    except ValueError:
+        return ''
+    if not isinstance(body, dict):
+        return ''
+    error = body.get('error', body)
+    if isinstance(error, str):
+        return error
+    if not isinstance(error, dict):
+        return ''
+    parts = [str(error[k]) for k in ('type', 'reason', 'message') if error.get(k)]
+    messages = error.get('messages')
+    if isinstance(messages, dict):
+        parts += [f'{field}: {value}' for field, value in messages.items()]
+    elif messages:
+        parts.append(str(messages))
+    return '; '.join(parts)
+
+
 def create_refund(*, transaction_id: str, amount_in_cents: int, reason: str, reference: str) -> dict:
-    """Pide el reembolso total de una transacción aprobada. Devuelve `data` de la respuesta de Wompi."""
+    """Pide el reembolso total de una transacción aprobada. Devuelve `data` de la respuesta de Wompi.
+
+    Si Wompi no lo acepta, lanza WompiError con el código HTTP y el motivo que dio (truncado, sin secretos).
+    """
     if not settings.WOMPI_PRIVATE_KEY:
         raise WompiError('Falta la llave privada de Wompi.')
     try:
@@ -126,14 +173,19 @@ def create_refund(*, transaction_id: str, amount_in_cents: int, reason: str, ref
             headers={'Authorization': f'Bearer {settings.WOMPI_PRIVATE_KEY}'},
             json={'transaction_id': transaction_id, 'amount_in_cents': amount_in_cents,
                   'reason': reason, 'reference': reference})
+    except requests.ConnectTimeout:
+        raise WompiError('Wompi no respondió al conectar.', rejected=True)  # la petición nunca salió
     except requests.RequestException as e:
-        raise WompiError(f'Wompi no respondió: {type(e).__name__}')
-    if r.status_code not in (200, 201):
-        raise WompiError(f'Wompi respondió {r.status_code}.')
-    try:
-        return r.json()['data']
-    except (ValueError, KeyError):
-        raise WompiError('Respuesta de Wompi no válida.')
+        raise WompiError(f'Wompi no respondió: {type(e).__name__}.', rejected=False)
+    if r.status_code in (200, 201):
+        try:
+            return r.json()['data']
+        except (ValueError, KeyError, TypeError):
+            raise WompiError('Respuesta de Wompi no válida.', rejected=False)
+    detail = _error_detail(r)[:MAX_DETAIL_CHARS]
+    message = f'Wompi respondió {r.status_code}.' + (f' {detail}' if detail else '')
+    message = redact(message)[:MAX_ERROR_CHARS]
+    raise WompiError(message, rejected=400 <= r.status_code < 500)
 
 
 TRANSACTION_ID = re.compile(r'^[A-Za-z0-9_-]{1,60}$')

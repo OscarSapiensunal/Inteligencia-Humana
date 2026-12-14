@@ -20,7 +20,7 @@ from reviews import services as review_services
 from reviews.models import Review
 from tutoring.models import SessionParticipant, TutoringSession
 
-from . import dispersions, evidence, payout_messages, payout_outbox
+from . import dispersions, evidence, payout_messages, payout_outbox, services
 from .dispersions import DispersionError
 from .models import Payment, PayoutEvidence, PayoutRequest, tutor_share
 
@@ -463,6 +463,9 @@ def apply_wompi_event(event: dict) -> str:
     outcome = _wompi_outcome(status)
     if outcome is None:
         return 'ignored'
+    refund = services.find_refund_dispersion(wompi_id, reference)
+    if refund is not None:
+        return _apply_refund_event(refund, item, status, outcome)
     found = _find_by_wompi(wompi_id, reference)
     if found is None:
         logger.warning('Pagos a Terceros: evento %s con un lote que no conocemos (%s).', event.get('event'), status)
@@ -472,6 +475,15 @@ def apply_wompi_event(event: dict) -> str:
         return 'amount_mismatch'
     failure = _failure_text(_as_dict(item.get('failureReason')), status) if outcome == 'FAILED' else ''
     return _apply_wompi_verdict(found.pk, wompi_id, status, outcome, failure)
+
+
+def _apply_refund_event(payment, item: dict, status: str, outcome: str) -> str:
+    """Veredicto de una devolución enviada por Pagos a Terceros (la lleva `payments.services`)."""
+    if str(item.get('amountInCents')) != str(payment.amount_in_cents):
+        logger.error('Devolución del pago %s: el monto del evento no coincide. Se ignora.', payment.pk)
+        return 'amount_mismatch'
+    failure = _failure_text(_as_dict(item.get('failureReason')), status) if outcome == 'FAILED' else ''
+    return services.apply_refund_verdict(payment.pk, outcome, failure)
 
 
 def _target(payout: PayoutRequest) -> dict:

@@ -44,10 +44,28 @@ En el panel también hay que registrar la URL de eventos de cada ambiente: `http
 
 Si se cancela la tutoría (o se retira la publicación), si un aprendiz entrega su cupo o libera una reserva ya pagada, o si llega un cobro duplicado o tardío, el pago aprobado queda "por reembolsar" (`refund_status = PENDING`).
 **El sistema nunca devuelve dinero por su cuenta.** La devolución la decide el administrador desde el panel de reembolsos (`GET admin/payments/refunds/`):
-- `POST admin/payments/<id>/refund/` ejecuta el reembolso total con Wompi (`POST /v1/refunds`) solo cuando el administrador lo pide. Si Wompi no responde o no lo acepta, el pago queda `PENDING` con el motivo y se puede reintentar.
+- `POST admin/payments/<id>/refund/` ejecuta el reembolso total solo cuando el administrador lo pide. Primero intenta la API de Reembolsos de Wompi (`POST /v1/refunds`). Si Wompi la rechaza con certeza, dispersa el monto a Pagos a Terceros (ver la sección siguiente). Si nada sale, el pago queda `PENDING` con el motivo.
 - `POST admin/payments/<id>/mark-refunded/` marca como devuelto un pago que se devolvió por fuera de la plataforma (queda en el registro de auditoría).
 
 Un reembolso que ya está `REFUNDED` o `PROCESSING` no se vuelve a pedir.
+
+## Devolución por Pagos a Terceros
+
+Wompi documenta la API de Reembolsos V2 para Panamá y Sandbox. En producción, este comercio recibió 422 al devolver un pago de $2.000 (14 dic 2026). Por eso `attempt_refund` tiene un respaldo:
+
+1. Pide el reembolso total a `POST /v1/refunds`. Si Wompi responde 200 o 201, el pago queda `REFUNDED` (o `PROCESSING` si Wompi lo deja en curso) y se guarda `refund_id`.
+2. Si Wompi responde 4xx, o si la petición no llegó a salir (timeout al conectar), dispersa el monto completo al celular de quien pagó con `payments/dispersions.py`: primero Nequi y, si Wompi rechaza Nequi con certeza, Bre-B. La referencia es `ih-refund-<id del pago>-nequi` (o `-breb`), con la misma clave de idempotencia.
+3. Si Wompi acepta la dispersión, el pago queda `REFUNDED` con `refund_id` = id del lote. El veredicto final llega por webhook.
+4. Sin celular válido en el perfil de quien pagó, sin credenciales de Pagos a Terceros, o si la dispersión no sale, el pago queda `PENDING` con el motivo en `refund_error`. El administrador lo devuelve a mano y lo marca.
+
+Reglas:
+
+- **Un 5xx o un timeout no dispara la dispersión.** Wompi puede haber devuelto el dinero aunque responda 500 o no conteste. Dispersar entonces podría devolver dos veces. El motivo pide revisar el panel de Wompi antes de devolver a mano.
+- **Nunca dos veces.** Antes de llamar a Pagos a Terceros se guarda `refund_dispersion_attempted_at` (candado). Un pago con dispersión intentada no vuelve a llamar a la API de Reembolsos ni a Pagos a Terceros, aunque el administrador pulse otra vez. Si el envío falla, el administrador decide y lo devuelve a mano.
+- **Motivo de Wompi.** `refund_error` guarda el código HTTP y el motivo del cuerpo de error de Wompi (`error.reason`, `error.messages`), sin credenciales y en hasta 500 caracteres. Las llaves que aparezcan en un mensaje se sustituyen por `[oculto]`.
+- **Comisión.** Igual que en un pago a tutor ($1.849 + 0,4 % + IVA por dispersión exitosa, del saldo de la Wompi Cuenta). La absorbe la plataforma, no quien pagó.
+- **Webhook.** `POST payments/wompi/payouts/webhook/` aplica a la devolución los eventos cuyo lote (`payoutId` o `payout.id`) coincide con `refund_id`, o cuya referencia es `ih-refund-…`. Un `CONFIRMED` (`APPROVED` o `TOTAL_PAYMENT`) deja `refund_verdict = CONFIRMED`. Un `FAILED`, `REJECTED`, `NOT_APPROVED` o `PARTIAL_PAYMENT` devuelve el pago a `PENDING` con el motivo, sin reenviarlo. Gana el primer veredicto y el monto del evento debe ser `amount_in_cents`.
+- **Pruebas.** Ningún caso toca la red: `payments/test_refund_dispersions.py`.
 
 ## Sin apartado de cupo
 
@@ -122,6 +140,7 @@ Activar en producción: poner `WOMPI_PAYOUTS_API_KEY` y `WOMPI_PAYOUTS_USER_PRIN
 
 ## Pendientes y avisos
 
-- La documentación de Wompi describe la API de reembolsos V2 en su sección de Sandbox. Antes de pasar a producción hay que confirmar con Wompi que está habilitada para el comercio.
+- La API de Reembolsos V2 está documentada solo para Panamá y Sandbox, y respondió 422 en producción (14 dic 2026). Mientras Wompi no la habilite para el comercio, las devoluciones salen por Pagos a Terceros. Hay que confirmar con Wompi si la habilita.
+- Una devolución por Pagos a Terceros marca el pago `REFUNDED` al aceptar Wompi el envío, como una solicitud de tutor marca `SENT`. Si el webhook reporta un fallo después, el pago vuelve a `PENDING`. La forma de estos eventos no se ha verificado en sandbox con un lote real de devolución.
 - Wompi imprime en su página de eventos un hash de ejemplo (`3476DDA5…`) que no corresponde a la cadena que muestra. Esta integración sigue el algoritmo descrito, y la prueba de `payments/tests.py` lo documenta.
 - El front no lleva ninguna llave de Wompi: usa la `checkout_url` que entrega el backend, ya firmada. Pasar de pruebas a producción es solo cambiar las variables del backend (`WOMPI_ENV=production` y las llaves reales del comercio).

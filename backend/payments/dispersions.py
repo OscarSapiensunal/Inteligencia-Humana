@@ -215,28 +215,33 @@ def _send_breb(ref: str, cents: int, phone: str, name: str, email: str, descript
     return Sent(_post_payout(payload, f'{ref}-breb'), BREB)
 
 
-def send_to_tutor(*, payout_id: int, session_id: int, name: str, email: str, phone: str, amount_pesos: int) -> Sent:
-    """Envía `amount_pesos` (COP enteros) al celular del tutor: Nequi, y Bre-B solo si Nequi fue rechazado.
+def send(*, reference: str, amount_pesos: int, phone: str, name: str, email: str, description: str) -> Sent:
+    """Envía `amount_pesos` (COP enteros) al celular: Nequi, y Bre-B solo si Nequi fue rechazado.
 
-    La clave de idempotencia sale del id de la solicitud, así que repetir la llamada dentro de 24 h no
-    crea otra dispersión: Wompi responde 409. Lanza DispersionError con un mensaje en español.
+    `reference` identifica la operación y es la base de las claves de idempotencia (`<reference>-nequi`,
+    `<reference>-breb`): repetirla dentro de 24 h no crea otra dispersión, Wompi responde 409.
+    Lanza DispersionError con un mensaje en español.
     """
     if not is_configured():
         raise DispersionError('Faltan las credenciales de Pagos a Terceros de Wompi.')
     cents = amount_pesos * 100  # Wompi recibe centavos: $25.000 = 2500000
     if cents <= 0:
         raise DispersionError('El monto a dispersar debe ser positivo.')
-    ref = f'ih-payout-{payout_id}'
-    description = f'Tutoria IH {session_id}'
-    args = (ref, cents, phone, name, email, description)
+    args = (reference, cents, phone, name, email, description)
     try:
         return _send_nequi(*args)
     except DispersionError as nequi_error:
         if not nequi_error.rejected:
             raise
-        logger.info('Dispersión %s: Nequi no salió (%s). Se intenta Bre-B.', payout_id, nequi_error)
+        logger.info('Dispersión %s: Nequi no salió (%s). Se intenta Bre-B.', reference, nequi_error)
         nequi_reason = str(nequi_error)
     try:
         return _send_breb(*args)
     except DispersionError as breb_error:
         raise DispersionError(f'Nequi: {nequi_reason} Bre-B: {breb_error}', rejected=breb_error.rejected) from breb_error
+
+
+def send_to_tutor(*, payout_id: int, session_id: int, name: str, email: str, phone: str, amount_pesos: int) -> Sent:
+    """Pago de una solicitud al tutor. La clave sale del id de la solicitud (`ih-payout-<id>`)."""
+    return send(reference=f'ih-payout-{payout_id}', amount_pesos=amount_pesos, phone=phone, name=name,
+                email=email, description=f'Tutoria IH {session_id}')

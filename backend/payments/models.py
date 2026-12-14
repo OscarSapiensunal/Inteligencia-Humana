@@ -62,7 +62,11 @@ class Payment(models.Model):
     payment_method = models.CharField(max_length=30, blank=True)
     refund_status = models.CharField(max_length=10, choices=Refund.choices, default=Refund.NONE)
     refund_id = models.CharField(max_length=60, blank=True)
-    refund_error = models.CharField(max_length=200, blank=True)
+    refund_error = models.CharField(max_length=500, blank=True)  # motivo del último intento que no devolvió
+    # Devolución por Pagos a Terceros (si la API de Reembolsos rechazó). Es el candado: una vez intentada,
+    # no se vuelve a dispersar sola. `refund_verdict` es el veredicto final de Wompi (CONFIRMED o FAILED).
+    refund_dispersion_attempted_at = models.DateTimeField(null=True, blank=True)
+    refund_verdict = models.CharField(max_length=10, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     paid_at = models.DateTimeField(null=True, blank=True)
     refunded_at = models.DateTimeField(null=True, blank=True)
