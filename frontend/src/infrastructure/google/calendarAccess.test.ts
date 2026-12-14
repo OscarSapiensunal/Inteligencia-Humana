@@ -172,3 +172,20 @@ test('una llamada que sale bien quita la marca de una cuenta rechazada, y solo d
   assert.equal(store.isBroken(BETO), true);
   assert.equal(recordCalendarOutcome(store, ANA, { ok: true }, 'z'), 'unchanged');
 });
+
+test('las tutorías sincronizadas de una cuenta se listan sin mezclarlas con las de otra', () => {
+  const marks = createSyncedMarks(memoryStorage());
+  marks.save(ANA, 'sesion-1', 'L1');
+  marks.save(ANA, 'sesion-2', 'L2');
+  marks.save(BETO, 'sesion-9', 'L9');
+  assert.deepEqual(marks.sessionIds(ANA).sort(), ['sesion-1', 'sesion-2']);
+  assert.deepEqual(marks.sessionIds(BETO), ['sesion-9']);
+  assert.deepEqual(marks.sessionIds('nadie@unal.edu.co'), []);
+});
+
+test('quitar una marca la saca de la lista de tutorías sincronizadas', () => {
+  const marks = createSyncedMarks(memoryStorage());
+  marks.save(ANA, 'sesion-1', 'L1');
+  marks.drop(ANA, 'sesion-1');
+  assert.deepEqual(marks.sessionIds(ANA), []);
+});

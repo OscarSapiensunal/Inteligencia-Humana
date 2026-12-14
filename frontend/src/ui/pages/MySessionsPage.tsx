@@ -10,6 +10,7 @@ import { standingNotice } from '@/domain/attendance';
 import { canCancelSession, isInProgress, pendingReviews, sessionAccess } from '@/domain/sessionAccess';
 import { CalendarStatus } from '@/ui/components/CalendarStatus';
 import { CalendarCredentialNotice } from '@/ui/components/CalendarCredentialNotice';
+import { useCalendarSync } from '@/ui/layout/CalendarSyncBanner';
 import { appUrl } from '@/ui/lib/appUrl';
 import { markPromotionSeen, unseenPromotions } from '@/application/promotions';
 import { ReviewBox } from '@/ui/components/Rating';
@@ -37,6 +38,7 @@ export function MySessionsPage() {
   const gotSeat = unseenPromotions(turns.data ?? []).filter((e) => !dismissed.includes(e.id));
   const dismissSeat = (entryId: string) => { markPromotionSeen(entryId); setDismissed((d) => [...d, entryId]); };
   const agenda = useAsync(() => sessions.mine(id), [sessions, id]);
+  const cal = useCalendarSync();
   const myPosts = useAsync(() => posts.list({ authorId: id }), [posts, id]);
   const myResponses = useAsync(() => posts.myResponses(id), [posts, id]);
   const incoming = useAsync(() => posts.incoming(id), [posts, id]);
@@ -161,6 +163,14 @@ export function MySessionsPage() {
             ))}
           </ol>
         )}
+        {cal?.active ? (
+          <div className={s.row}>
+            <Button tone="ghost" size="small" disabled={cal.busy} onClick={() => void cal.resync()}>
+              {cal.busy ? 'Sincronizando…' : 'Resincronizar tutorías'}
+            </Button>
+            <p className={s.meta}>Agrega, actualiza o quita en Google Calendar las tutorías de tu agenda. Pide el permiso si falta.</p>
+          </div>
+        ) : null}
       </section>
 
       <div className={s.cols}>

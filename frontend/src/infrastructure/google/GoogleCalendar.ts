@@ -176,6 +176,8 @@ export function createGoogleCalendar(clientId: string | undefined): CalendarPort
 
     syncedStartsAt: (sessionId, account) => marks.startsAt(account, sessionId),
 
+    syncedSessionIds: (account) => marks.sessionIds(account),
+
     credentialBroken: (account) => credentials.isBroken(account),
 
     onChange(listener) {
