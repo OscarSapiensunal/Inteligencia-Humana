@@ -22,6 +22,8 @@ y la agenda ofrece un enlace prellenado de Google Calendar y un archivo `.ics`.
 Cuando el backend Django esté listo, copia `.env.example` a `.env` y define
 `VITE_API_URL=http://localhost:8000/api`.
 
+Pruebas E2E (Playwright, contra la API local con datos de `seed_demo`): `npm run test:e2e`. Ver [e2e/README.md](e2e/README.md).
+
 ## Versión publicada
 
 El frontend se publica en Vercel desde la rama `production`. Ver [docs/DESPLIEGUE-VPS.md](../docs/DESPLIEGUE-VPS.md#3-frontend-en-vercel).

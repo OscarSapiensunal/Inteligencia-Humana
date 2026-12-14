@@ -168,6 +168,23 @@ def seed_valeria(seed) -> None:
     # Sus inscripciones como aprendiza (ofertas de Julián y Nicolás) están en seed_community.
 
 
+CALENDAR_TEST_TITLE = 'Tutoría gratuita de prueba: sincronización con Calendar'
+
+
+def seed_calendar_test(seed) -> None:
+    """Dos ofertas gratuitas abiertas y sin inscritos, para verificar la sincronización con Calendar.
+
+    Mañana a las 19:00 y pasado mañana a las 18:00 (hora de Bogotá), de una hora cada una. Las publica
+    Valeria, tutora demo, así que `synthetic.disable` las borra con el resto de datos demo.
+    """
+    tutor = seed.people['demo.vrojas']
+    for key, (days, hour) in {'calendar_1': (1, 19), 'calendar_2': (2, 18)}.items():
+        seed.posts[key] = seed.post(
+            tutor, type='OFFER', subject='Programación', title=CALENDAR_TEST_TITLE,
+            description='Sesión gratuita para probar que la tutoría aparece en Google Calendar.',
+            modality='VIRTUAL', price=0, capacity=5, starts_at=at(days, hour), ends_at=at(days, hour + 1))
+
+
 def seed_camilo(seed) -> None:
     """Enriquece la cuenta real de Camilo (clagosm@unal.edu.co). Si no existe, no hace nada.
 

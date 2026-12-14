@@ -101,7 +101,9 @@ if os.getenv('DATABASE_URL'):
     db['OPTIONS'] = {**db.get('OPTIONS', {}), 'connect_timeout': 15}
     DATABASES = {'default': db}
 elif os.getenv('DB_ENGINE', 'mysql') == 'sqlite':
-    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}
+    # SQLITE_PATH lo usa el E2E (frontend/e2e) para no tocar la base local de desarrollo.
+    DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3',
+                             'NAME': os.getenv('SQLITE_PATH') or BASE_DIR / 'db.sqlite3'}}
 else:
     import pymysql  # Driver en Python puro: no hay que compilar nada en Windows ni macOS.
     pymysql.install_as_MySQLdb()

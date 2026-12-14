@@ -55,6 +55,8 @@ def _detail_rows(n: Notification, starts_at: datetime) -> list[tuple[str, str]]:
                   else SessionParticipant.Role.TUTOR)
     others = [p.account for p in participants if p.role == other_role and p.account_id != n.recipient_id]
     rows = [('Tutoría', post.title), ('Materia', post.subject.name), ('Cuándo', when(starts_at, post.ends_at))]
+    if n.kind == K.CONFIRMATION:  # la confirmación de inscripción dice cuánto cuesta el cupo
+        rows.append(('Precio', price_text(post.price)))
     if mine:
         rows.append(('Tu rol', 'tutor' if mine.role == SessionParticipant.Role.TUTOR else 'aprendiz'))
     if others:
@@ -68,6 +70,11 @@ def _detail_rows(n: Notification, starts_at: datetime) -> list[tuple[str, str]]:
 
 def _details(n: Notification, starts_at: datetime) -> list[str]:
     return [f'{label}: {value}' for label, value in _detail_rows(n, starts_at)]
+
+
+def price_text(pesos: int) -> str:
+    """'gratuita' o el precio en pesos colombianos, p. ej. '$20.000 COP'."""
+    return 'gratuita' if not pesos else f'${pesos:,} COP'.replace(',', '.')
 
 
 def _footer() -> list[str]:

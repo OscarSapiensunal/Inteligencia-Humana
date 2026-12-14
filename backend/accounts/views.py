@@ -41,16 +41,17 @@ class EmailSignIn(APIView):
 
 
 class LocalAdminSignIn(APIView):
-    """POST /auth/admin/ {username, password} → tokens del administrador local.
+    """POST /auth/admin/ {username, password} → tokens del administrador local o de la cuenta de prueba.
 
     No usa Google ni cuentas @unal.edu.co. Limitado por intentos para frenar adivinación de contraseñas.
+    La cuenta de prueba entra por este mismo ingreso, pero sin privilegios de administración.
     """
     permission_classes = [permissions.AllowAny]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'admin_login'
 
     def post(self, request):
-        return Response(services.local_admin_sign_in(request.data.get('username', ''), request.data.get('password', '')))
+        return Response(services.local_sign_in(request.data.get('username', ''), request.data.get('password', '')))
 
 
 class Register(APIView):

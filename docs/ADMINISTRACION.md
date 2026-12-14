@@ -19,11 +19,37 @@ Si el usuario ya existe, el mismo comando cambia su contraseña.
 Al arrancar, el servicio corre `create_local_admin --from-env`. Si la variable no existe, no hace nada. Si la contraseña es muy corta,
 el comando falla, lo escribe en el registro y el servicio arranca igual.
 
-**Entrar:** en la pantalla "Ingresar", abre "Soy de la administración" y escribe usuario y contraseña. Por API: `POST auth/admin/ {username, password}`
+**Entrar:** en la pantalla "Ingresar", abre "Usuario y contraseña" y escribe usuario y contraseña. Por API: `POST auth/admin/ {username, password}`
 devuelve los mismos tokens que el ingreso normal. El error es siempre "Usuario o contraseña incorrectos", exista o no el usuario.
 Defensa contra adivinar la contraseña: 10 intentos por minuto por IP (`ADMIN_LOGIN_RATE`) y, sin importar la IP, 10 fallos seguidos bloquean ese usuario 15 minutos (responde 429). Un acierto reinicia la cuenta. El bloqueo vive en la memoria del servidor: se reinicia al reiniciar el servicio.
 
 El administrador local también entra a `/admin` (sitio de Django).
+
+## Cuenta de prueba (prueba@unal.edu.co)
+
+Cuenta de Camilo para probar tutorías gratuitas. Es una tutora validada, con perfil completo, y entra por el mismo ingreso de
+usuario y contraseña del administrador (sin Google). **No tiene privilegios de administración**: `is_admin` e `is_staff` están en
+falso y los endpoints `/api/admin/*` responden 403. Sus registros de ingreso quedan en la auditoría como `DEMO_LOGIN`.
+
+**Crear o cambiar su contraseña** (desde `backend/`, con el entorno virtual activo). La contraseña nunca va en el repositorio ni en el seed:
+
+```bash
+DEMO_ACCOUNT_PASSWORD='la-contraseña' python manage.py create_demo_account
+```
+
+Sin la variable, el comando pide la contraseña dos veces por teclado. Si la cuenta ya existe, actualiza su perfil y su contraseña.
+Mínimo 6 caracteres. Esa cifra solo aplica a esta cuenta: el administrador sigue exigiendo 12. El comando se niega a convertir una
+cuenta normal con ese correo.
+
+**En producción**, define `DEMO_ACCOUNT_PASSWORD` en el entorno del servicio y corre `python manage.py create_demo_account --from-env`.
+Con `--from-env`, el comando no hace nada si la variable no existe.
+
+**Tutorías de prueba.** `python manage.py seed_demo` deja tres ofertas gratuitas con 3 cupos cada una, a nombre de esta cuenta
+(hora de Bogotá): hoy a las 21:00, mañana a las 19:00 y pasado mañana a las 18:00, de una hora cada una.
+Si al correr el seed faltan menos de 30 minutos para las 21:00 de hoy, la oferta de hoy pasa a mañana a las 21:00. Esa es la misma
+regla de cierre de inscripciones (30 minutos antes del inicio); con ella, la oferta nunca nace cerrada.
+Correr el seed de nuevo no duplica nada: quita las ofertas de prueba sin inscritos y crea las que falten. Las que ya tienen
+inscritos se dejan como están.
 
 ## Validación de tutores
 
