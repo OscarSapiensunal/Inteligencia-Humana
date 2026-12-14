@@ -5,6 +5,7 @@ Flujo: PENDING_OPINIONS (llegó la solicitud del tutor, faltan opiniones) → IN
 Las opiniones son las reseñas de `reviews`: se crean con su propio servicio, no hay una copia aquí.
 """
 import logging
+import re
 from datetime import date
 
 from django.db import IntegrityError, transaction
@@ -344,6 +345,133 @@ def _mark_sent_by_wompi(payout_id: int, sent: dispersions.Sent, admin: Account) 
     audit.record(admin, AdminAuditLog.Action.PAYOUT_SENT, **_target(payout),
                  detail=f'{payout.amount} COP · Wompi {sent.method} · {sent.wompi_payout_id}')
     _notify_status(payout, P.SENT)
+
+
+# ---------- Eventos de Pagos a Terceros (webhook de Wompi) ----------
+# Wompi informa el resultado final del lote (`payout.updated`) y de la transacción (`transaction.updated`).
+# Ninguna ruta de este bloque vuelve a dispersar: solo registra el veredicto y, si falló, devuelve la solicitud
+# a revisión manual con el motivo. `dispersion_attempted_at` sigue marcado, así que `_claim_for_wompi` no se repite.
+
+WOMPI_CONFIRMED = frozenset({'TOTAL_PAYMENT', 'APPROVED'})
+WOMPI_FAILED = frozenset({'FAILED', 'REJECTED', 'NOT_APPROVED', 'PARTIAL_PAYMENT'})
+# Referencia que mandamos al crear el lote: `ih-payout-<id solicitud>-nequi` o `-breb`.
+WOMPI_REFERENCE = re.compile(r'^ih-payout-(\d+)-(?:nequi|breb)$')
+
+
+def _wompi_outcome(status: str) -> str | None:
+    if status in WOMPI_CONFIRMED:
+        return 'CONFIRMED'
+    if status in WOMPI_FAILED:
+        return 'FAILED'
+    return None  # PENDING, PROCESSING, PENDING_APPROVAL: todavía no hay veredicto
+
+
+def _as_dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _find_by_wompi(wompi_id: str, reference: str) -> PayoutRequest | None:
+    """Busca la solicitud por el id de Wompi guardado al dispersar; si no está, por la referencia que mandamos."""
+    if wompi_id:
+        found = PayoutRequest.objects.filter(wompi_payout_id=wompi_id).first()
+        if found is not None:
+            return found
+    match = WOMPI_REFERENCE.match(reference or '')
+    return PayoutRequest.objects.filter(pk=int(match.group(1))).first() if match else None
+
+
+def _failure_text(reason: dict, status: str) -> str:
+    detail = ' '.join(str(reason.get(key) or reason.get(alt) or '').strip()
+                      for key, alt in (('code', 'code'), ('description', 'message'))).strip()
+    text = f'Wompi reportó el envío como {status}'
+    if detail:
+        text += f' ({detail})'
+    return f'{text}. Revisa el panel de Wompi y envíalo a mano o regístralo.'[:300]
+
+
+@transaction.atomic
+def _apply_wompi_verdict(payout_id: int, wompi_id: str, status: str, outcome: str, failure: str) -> str:
+    payout = _locked(payout_id)
+    stored = _wompi_outcome(payout.wompi_status)
+    if stored == outcome:
+        return 'duplicate'  # evento repetido o ya registrado: no cambia nada
+    if stored is not None:
+        logger.error('Solicitud de pago %s: Wompi cambió de %s a %s (%s). Se conserva el primero.',
+                     payout_id, payout.wompi_status, status, wompi_id)
+        return 'conflict'
+    if payout.wompi_payout_id and wompi_id and payout.wompi_payout_id != wompi_id:
+        logger.error('Solicitud de pago %s: el id de Wompi no coincide con el guardado.', payout_id)
+        return 'conflict'
+
+    payout.wompi_status = status
+    payout.wompi_payout_id = payout.wompi_payout_id or wompi_id
+    fields = ['wompi_status', 'wompi_payout_id']
+    if outcome == 'CONFIRMED':
+        payout.dispersion_error = ''
+        if payout.status == P.APPROVED:
+            # Wompi movió el dinero aunque el envío quedó sin registrar (timeout). Se marca enviada para no pagarla dos veces.
+            payout.status, payout.sent_on = P.SENT, timezone.localdate()
+            payout.transfer_reference = f'Wompi {wompi_id}'[:80]
+            fields += ['status', 'sent_on', 'transfer_reference']
+            payout.save(update_fields=fields + ['dispersion_error'])
+            logger.info('Solicitud de pago %s: Wompi confirmó el envío %s.', payout_id, wompi_id)
+            _notify_status(payout, P.SENT)
+            return 'confirmed'
+        if payout.status == P.SENT and not payout.transfer_reference.startswith('Wompi '):
+            # El administrador ya lo transfirió a mano y Wompi también lo envió: posible pago doble.
+            payout.dispersion_error = 'Wompi también confirmó un envío de esta solicitud, que ya se marcó a mano. Revisar: posible pago doble.'
+            payout.save(update_fields=fields + ['dispersion_error'])
+            logger.error('Solicitud de pago %s: confirmación de Wompi sobre un envío manual.', payout_id)
+            return 'flagged'
+        payout.save(update_fields=fields + ['dispersion_error'])
+        return 'confirmed'
+
+    if payout.status == P.SENT and payout.transfer_reference.startswith('Wompi '):
+        # Wompi no movió el dinero: la solicitud vuelve a revisión manual con el motivo. Nunca se reenvía sola.
+        payout.status, payout.sent_on, payout.transfer_reference = P.APPROVED, None, ''
+        payout.dispersion_error = failure
+        fields += ['status', 'sent_on', 'transfer_reference']
+        payout.save(update_fields=fields + ['dispersion_error'])
+        logger.warning('Solicitud de pago %s: Wompi reportó fallo (%s). Vuelve a revisión manual.', payout_id, status)
+        return 'reopened'
+    if payout.status == P.APPROVED:
+        payout.dispersion_error = failure
+        payout.save(update_fields=fields + ['dispersion_error'])
+        return 'flagged'
+    # Ya enviada a mano u otro estado: solo queda registrado el veredicto.
+    payout.save(update_fields=fields)
+    logger.warning('Solicitud de pago %s: Wompi reportó %s con la solicitud en %s.', payout_id, status, payout.status)
+    return 'recorded'
+
+
+def apply_wompi_event(event: dict) -> str:
+    """Aplica un evento ya verificado de Pagos a Terceros. Devuelve qué pasó (para pruebas y registros).
+
+    No llama a Wompi ni dispersa nada. Los eventos repetidos no cambian la solicitud.
+    """
+    data = _as_dict(event.get('data'))
+    if event.get('event') == 'transaction.updated':
+        item = _as_dict(data.get('transaction'))
+        wompi_id, reference = str(item.get('payoutId') or ''), ''
+    elif event.get('event') == 'payout.updated':
+        item = _as_dict(data.get('payout'))
+        wompi_id, reference = str(item.get('id') or ''), str(item.get('reference') or '')
+    else:
+        return 'ignored'
+
+    status = str(item.get('status') or '')
+    outcome = _wompi_outcome(status)
+    if outcome is None:
+        return 'ignored'
+    found = _find_by_wompi(wompi_id, reference)
+    if found is None:
+        logger.warning('Pagos a Terceros: evento %s con un lote que no conocemos (%s).', event.get('event'), status)
+        return 'unknown'
+    if str(item.get('amountInCents')) != str(found.tutor_amount * 100):
+        logger.error('Solicitud de pago %s: el monto del evento no coincide con lo dispersado. Se ignora.', found.pk)
+        return 'amount_mismatch'
+    failure = _failure_text(_as_dict(item.get('failureReason')), status) if outcome == 'FAILED' else ''
+    return _apply_wompi_verdict(found.pk, wompi_id, status, outcome, failure)
 
 
 def _target(payout: PayoutRequest) -> dict:

@@ -11,7 +11,7 @@ from accounts.permissions import IsPlatformAdmin
 from config.errors import DomainError
 from tutoring.models import Post, SessionParticipant, TutoringSession
 
-from . import services, wompi
+from . import payouts, services, wompi
 from .models import Payment
 
 log = logging.getLogger(__name__)
@@ -150,6 +150,31 @@ class WompiWebhook(APIView):
             data = event.get('data') if isinstance(event.get('data'), dict) else {}
             transaction_data = data.get('transaction') if isinstance(data.get('transaction'), dict) else {}
             services.apply_transaction_event(transaction_data)
+        return Response({'ok': True})
+
+
+class WompiPayoutsWebhook(APIView):
+    """POST /payments/wompi/payouts/webhook/ — eventos de Pagos a Terceros (dispersiones al tutor).
+
+    Igual que el webhook de recaudo, pero con su propio secreto (`WOMPI_PAYOUTS_EVENTS_SECRET`). Responde 200
+    sin llamar a Wompi: solo aplica el veredicto a la solicitud de pago. 403 si la firma no cuadra y 503 si
+    falta el secreto (Wompi reintenta).
+    """
+    permission_classes = [permissions.AllowAny]
+    authentication_classes = []
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = 'wompi_payouts_webhook'
+
+    def post(self, request):
+        secret = settings.WOMPI_PAYOUTS_EVENTS_SECRET
+        if not secret:
+            return Response({'code': 'PAYOUTS_DISABLED', 'detail': 'Eventos de Pagos a Terceros no configurados.'},
+                            status=status.HTTP_503_SERVICE_UNAVAILABLE)
+        event = request.data if isinstance(request.data, dict) else {}
+        if not wompi.verify_event(event, secret, request.headers.get('X-Event-Checksum', '')):
+            log.warning('Wompi: evento de Pagos a Terceros con firma inválida')
+            return Response({'code': 'BAD_SIGNATURE', 'detail': 'Firma inválida.'}, status=status.HTTP_403_FORBIDDEN)
+        payouts.apply_wompi_event(event)
         return Response({'ok': True})
 
 

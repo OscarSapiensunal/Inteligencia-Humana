@@ -137,6 +137,8 @@ class PayoutRequest(models.Model):
     # intentó, nunca se vuelve a llamar a Wompi para esta solicitud. Si falla, `dispersion_error` guarda el motivo
     # y el envío queda para hacerse a mano.
     wompi_payout_id = models.CharField(max_length=40, blank=True)
+    # Veredicto final que reportó Wompi por webhook (APPROVED, TOTAL_PAYMENT, FAILED, REJECTED...). Vacío hasta entonces.
+    wompi_status = models.CharField(max_length=20, blank=True)
     dispersion_attempted_at = models.DateTimeField(null=True, blank=True)
     dispersion_error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
