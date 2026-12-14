@@ -90,12 +90,22 @@ class Payment(models.Model):
 
 # ---------- Distribución manual de pagos a tutores ----------
 
+# Reparto de lo cobrado: el tutor recibe este porcentaje y la plataforma el resto. Decisión de Camilo, 14 dic 2026.
+TUTOR_SHARE_PERCENT = 70
+
+
+def tutor_share(collected: int) -> int:
+    """Lo que recibe el tutor de `collected` pesos cobrados. Redondeo hacia abajo a pesos enteros: nunca se paga de más."""
+    return collected * TUTOR_SHARE_PERCENT // 100
+
+
 class PayoutRequest(models.Model):
     """Solicitud del tutor para recibir lo cobrado en una tutoría realizada.
 
     Pasa a revisión solo cuando están las dos evidencias: la solicitud del tutor (con fotos) y la opinión
     de cada estudiante que pagó. El administrador aprueba o rechaza a mano y, al dispersar, anota la fecha
-    y la referencia de la transferencia. No hay comisión de plataforma.
+    y la referencia de la transferencia. La plataforma se queda con el 30 % de lo cobrado: el tutor recibe
+    `tutor_amount` (ver `payouts.tutor_share`).
     """
 
     class Status(models.TextChoices):
@@ -109,6 +119,8 @@ class PayoutRequest(models.Model):
     tutor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='payout_requests')
     summary = models.TextField(max_length=1000, help_text='Qué se hizo en la práctica.')
     amount = models.PositiveIntegerField(help_text='Pesos COP cobrados a los estudiantes de esta tutoría.')
+    tutor_amount = models.PositiveIntegerField(
+        help_text='Pesos COP que recibe el tutor: 70 % de lo cobrado, redondeado hacia abajo.')
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING_OPINIONS)
     expected_reviewers = models.ManyToManyField(settings.AUTH_USER_MODEL, blank=True,
                                                 related_name='payout_opinions_expected',
@@ -121,6 +133,14 @@ class PayoutRequest(models.Model):
     transfer_reference = models.CharField(max_length=80, blank=True)
     sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                 related_name='+')
+    # Envío automático por Wompi (Pagos a Terceros). `dispersion_attempted_at` es el candado: una vez que se
+    # intentó, nunca se vuelve a llamar a Wompi para esta solicitud. Si falla, `dispersion_error` guarda el motivo
+    # y el envío queda para hacerse a mano.
+    wompi_payout_id = models.CharField(max_length=40, blank=True)
+    # Veredicto final que reportó Wompi por webhook (APPROVED, TOTAL_PAYMENT, FAILED, REJECTED...). Vacío hasta entonces.
+    wompi_status = models.CharField(max_length=20, blank=True)
+    dispersion_attempted_at = models.DateTimeField(null=True, blank=True)
+    dispersion_error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -134,6 +154,12 @@ class PayoutRequest(models.Model):
 
     def __str__(self):
         return f'Pago tutoría {self.session_id} ({self.status})'
+
+    def save(self, *args, **kwargs):
+        # Si quien crea la solicitud no indica el monto del tutor (ORM, comandos), se aplica el reparto de siempre.
+        if self.tutor_amount is None:
+            self.tutor_amount = tutor_share(self.amount)
+        super().save(*args, **kwargs)
 
 
 def evidence_upload_to(instance, filename: str) -> str:

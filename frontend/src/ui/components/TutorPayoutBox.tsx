@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent } 
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useAction, useAsync } from '@/application/useAsync';
 import type { PayoutRequestView, SessionView } from '@/domain/types';
-import { EVIDENCE_ACCEPT, PAYOUT_RULES, checkEvidenceFiles, checkSummary, isPhoto } from '@/domain/payouts';
+import { EVIDENCE_ACCEPT, PAYOUT_RULES, TUTOR_SHARE_PERCENT, checkEvidenceFiles, checkSummary, isPhoto } from '@/domain/payouts';
 import { Button, Notice } from './controls';
 import { formatCOP } from '@/ui/lib/format';
 import { formatIsoDay } from '@/ui/lib/payouts';
@@ -32,7 +32,9 @@ function PayoutStatusCard({ payout: p }: { payout: PayoutRequestView }) {
   return (
     <section className={s.box} data-status={p.status} aria-label="Solicitud de pago">
       <p className={s.status}><strong>Tu pago: {p.statusLabel}</strong></p>
-      <p className={s.hint}>Monto cobrado a los aprendices: {formatCOP(p.amount)}.</p>
+      <p className={s.hint}>
+        Monto cobrado a los aprendices: {formatCOP(p.amount)}. Recibes el {TUTOR_SHARE_PERCENT} %: {formatCOP(p.tutorAmount)}.
+      </p>
       {p.status === 'PENDING_OPINIONS' ? (
         <p className={s.hint}>Revisaremos tu solicitud cuando dejen su opinión los {p.expectedCount} aprendices que pagaron ({p.receivedCount} ya la dejaron).</p>
       ) : null}
@@ -72,7 +74,7 @@ function PayoutRequestForm({ sessionId, payingLearners, onDone }: { sessionId: s
       <p className={s.status}><strong>Pide tu pago</strong></p>
       <p className={s.hint}>
         Describe la práctica y adjunta fotos como evidencia. Cuando los {payingLearners} {payingLearners === 1 ? 'aprendiz que pagó deje' : 'aprendices que pagaron dejen'} su opinión,
-        la administración revisa la solicitud y te transfiere lo cobrado.
+        la administración revisa la solicitud y te transfiere el {TUTOR_SHARE_PERCENT} % de lo cobrado.
       </p>
       <div className={s.form}>
         <div className={s.field}>

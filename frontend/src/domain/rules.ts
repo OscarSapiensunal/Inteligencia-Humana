@@ -7,7 +7,7 @@ import type { Account, AvailabilitySlot, ISODateTime, Post, PostType, Modality, 
 export const INSTITUTIONAL_DOMAIN = '@unal.edu.co';
 
 /** Límites de una publicación nueva. Espejo de backend/tutoring/limits.py. */
-export const PRICE_MIN = 2000; // pesos COP, total de la sesión
+export const PRICE_MIN = 15000; // pesos COP, total de la sesión (tutorías pagas)
 export const PRICE_MAX = 500000;
 export const CAPACITY_MIN = 1; // personas por oferta
 export const CAPACITY_MAX = 40;
@@ -16,7 +16,7 @@ export const APPLY_DEADLINE_MINUTES = 30;
 /** Plazo mínimo antes del inicio para cancelar o entregar cupo. Espejo de backend/tutoring/limits.py. */
 export const CANCEL_DEADLINE_MINUTES = 15;
 
-/** 2000 → "$2.000" (pesos colombianos con punto de miles). */
+/** 15000 → "$15.000" (pesos colombianos con punto de miles). */
 export const formatPesosLimit = (n: number) => `$${n.toLocaleString('es-CO')}`;
 
 /** Precio 0 o entre PRICE_MIN y PRICE_MAX. Entre 1 y PRICE_MIN - 1 devuelve mensaje de error. */
@@ -25,7 +25,7 @@ export function validatePublishPrice(price: number): string | undefined {
   if (price === 0) return undefined;
   if (price >= PRICE_MIN && price <= PRICE_MAX) return undefined;
   if (price >= 1 && price < PRICE_MIN) {
-    return `El precio puede ser gratuito ($0) o mínimo ${formatPesosLimit(PRICE_MIN)} COP.`;
+    return `El precio mínimo de una tutoría paga es ${formatPesosLimit(PRICE_MIN)} COP. Si la tutoría es gratuita, usa $0.`;
   }
   if (price > PRICE_MAX) return `El precio máximo es ${formatPesosLimit(PRICE_MAX)} COP.`;
   return 'El valor es un monto total en pesos, sin decimales.';

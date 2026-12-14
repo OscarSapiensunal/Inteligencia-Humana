@@ -188,3 +188,37 @@ class DetailFlagTests(PostEditBase):
         self.assertTrue(self.client.get(f'/api/posts/{self.offer.pk}/').data['has_enrollments'])
         self.client.force_authenticate(self.other)
         self.assertNotIn('has_enrollments', self.client.get(f'/api/posts/{self.offer.pk}/').data)
+
+
+class LegacyPriceEditTests(PostEditBase):
+    """Publicaciones de $2.000, creadas antes del mínimo de $15.000: siguen editables sin tocar el precio."""
+
+    def setUp(self):
+        super().setUp()
+        Post.objects.filter(pk=self.offer.pk).update(price=2000)
+
+    def test_editing_only_the_title_keeps_the_old_price_and_succeeds(self):
+        r = self.patch(self.offer, {'title': 'Título nuevo'})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual((self.fresh().title, self.fresh().price), ('Título nuevo', 2000))
+
+    def test_sending_the_same_old_price_does_not_trigger_the_new_minimum(self):
+        r = self.patch(self.offer, {'title': 'Igual precio', 'price': 2000})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual(self.fresh().price, 2000)
+
+    def test_changing_only_the_capacity_does_not_revalidate_the_old_price(self):
+        r = self.patch(self.offer, {'capacity': 4})
+        self.assertEqual(r.status_code, 200, r.data)
+        self.assertEqual((self.fresh().price, self.fresh().capacity), (2000, 4))
+
+    def test_raising_the_price_to_a_paid_value_below_the_minimum_is_refused(self):
+        r = self.patch(self.offer, {'price': 14999})
+        self.assertEqual(r.status_code, 400)
+        self.assertIn('$15.000', r.data['detail'])
+        self.assertEqual(self.fresh().price, 2000)
+
+    def test_changing_the_price_to_the_minimum_or_free_is_allowed(self):
+        self.assertEqual(self.patch(self.offer, {'price': 15000}).status_code, 200)
+        self.assertEqual(self.patch(self.offer, {'price': 0}).status_code, 200)
+        self.assertEqual(self.fresh().price, 0)

@@ -1,6 +1,15 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkEvidenceFiles, checkRejectReason, checkSentOn, checkSummary, checkTransfer, isPhoto, localIsoDay, PAYOUT_RULES } from './payouts.ts';
+import { checkEvidenceFiles, checkRejectReason, checkSentOn, checkSummary, checkTransfer, isPhoto, localIsoDay, PAYOUT_RULES, TUTOR_SHARE_PERCENT, tutorShare } from './payouts.ts';
+
+test('el tutor recibe el 70 % de lo cobrado, redondeado hacia abajo a pesos', () => {
+  assert.equal(TUTOR_SHARE_PERCENT, 70);
+  assert.equal(tutorShare(20000), 14000);
+  assert.equal(tutorShare(50000), 35000);
+  assert.equal(tutorShare(15000), 10500);
+  assert.equal(tutorShare(14999), 10499); // 10.499,3
+  assert.equal(tutorShare(15001), 10500); // 10.500,7
+});
 
 const photo = (size = 1000, name = 'practica.jpg') => ({ name, size, type: 'image/jpeg' });
 const pdf = (size = 1000) => ({ name: 'guia.pdf', size, type: 'application/pdf' });

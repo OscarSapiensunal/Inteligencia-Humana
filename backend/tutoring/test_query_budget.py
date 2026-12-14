@@ -45,7 +45,7 @@ class QueryBudgetTests(APITestCase):
                                              email=f'learner{i}@unal.edu.co', full_name=f'Aprendiz {i}')
             services.create_post(learner, {
                 'type': Post.Type.REQUEST, 'subject': subjects[0], 'title': f'Pedido extra {i}',
-                'description': '', 'modality': Post.Modality.VIRTUAL, 'place': '', 'price': 10000,
+                'description': '', 'modality': Post.Modality.VIRTUAL, 'place': '', 'price': 15000,
                 'capacity': 1, 'starts_at': start + timedelta(days=1),
                 'ends_at': start + timedelta(days=1, hours=1),
             })

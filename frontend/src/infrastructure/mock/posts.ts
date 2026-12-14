@@ -69,6 +69,8 @@ export function createPostsMock(ctx: MockContext): PostRepository {
     async create(authorId, draft: PostDraft) {
       ctx.assertCanSchedule(authorId);  // RF-34
       const author = account(authorId);
+      const priceProblem = validatePublishPrice(draft.price);
+      if (priceProblem) throw new DomainError('PRICE_RANGE', priceProblem);
       const errors = validatePostDraft(draft);
       if (Object.keys(errors).length) throw new DomainError('INVALID', Object.values(errors)[0]!);
       if (draft.type === 'OFFER' && !author.tutorProfile?.active) {
@@ -105,7 +107,8 @@ export function createPostsMock(ctx: MockContext): PostRepository {
       const place = (edit.place ?? p.place ?? '').trim();
       if (modality === 'IN_PERSON' && !place) throw new DomainError('INVALID', 'Si es presencial, indica el lugar (edificio, salón o sitio).');
       const price = edit.price ?? p.price;
-      const priceProblem = validatePublishPrice(price);
+      // Solo se revisa el precio si cambia: una publicación guardada antes del mínimo sigue siendo editable.
+      const priceProblem = price !== p.price ? validatePublishPrice(price) : undefined;
       if (priceProblem) throw new DomainError('PRICE_RANGE', priceProblem);
       const capacity = p.type === 'REQUEST' ? 1 : (edit.capacity ?? p.capacity);
       if (p.type === 'OFFER' && !(Number.isInteger(capacity) && capacity >= 1 && capacity <= 40)) {

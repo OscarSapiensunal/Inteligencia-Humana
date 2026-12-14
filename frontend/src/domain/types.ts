@@ -618,8 +618,10 @@ export interface PayoutRequestView {
   id: ID;
   status: PayoutStatus;
   statusLabel: string;
-  /** Pesos COP cobrados a los aprendices de la tutoría (no es una comisión: no hay comisión). */
+  /** Pesos COP cobrados a los aprendices de la tutoría. */
   amount: COP;
+  /** Pesos COP que recibe el tutor: el 70 % de lo cobrado, redondeado hacia abajo. */
+  tutorAmount: COP;
   currency: string;
   summary: string;
   /** Aprendices que pagaron y deben dejar su opinión, y cuántos ya la dejaron. */

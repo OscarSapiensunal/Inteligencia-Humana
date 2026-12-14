@@ -20,7 +20,7 @@ def _money(n: int) -> str:
 class PostInputSerializer(serializers.ModelSerializer):
     """Lo que llega al publicar (BR-03: todos estos campos son obligatorios).
 
-    Precio: 0 (gratuita) o entre 2.000 y 500.000 COP, total de la sesión. Cupo: de 1 a 40 en una oferta.
+    Precio: 0 (gratuita) o entre 15.000 y 500.000 COP, total de la sesión. Cupo: de 1 a 40 en una oferta.
     Estos límites solo se revisan al recibir datos nuevos: lo que ya está guardado se sigue leyendo.
     """
     subject_id = serializers.PrimaryKeyRelatedField(source='subject', queryset=Subject.objects.all())
@@ -61,10 +61,17 @@ class PostInputSerializer(serializers.ModelSerializer):
 
 
 class PostEditSerializer(PostInputSerializer):
-    """Lo que se puede cambiar de una publicación ya creada (issue #93, punto 6). Todo es opcional (PATCH)."""
+    """Lo que se puede cambiar de una publicación ya creada (issue #93, punto 6). Todo es opcional (PATCH).
+
+    El rango del precio no se revisa aquí: `services.update_post` lo revisa solo si el precio cambia, para que una
+    publicación guardada antes de un cambio de mínimo se pueda editar sin tocar el precio.
+    """
 
     class Meta(PostInputSerializer.Meta):
         fields = ['subject_id', 'title', 'description', 'place', 'price', 'capacity', 'starts_at', 'ends_at']
+
+    def validate_price(self, value: int) -> int:
+        return value
 
 
 class DirectRequestInputSerializer(PostInputSerializer):

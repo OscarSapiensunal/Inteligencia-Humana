@@ -38,7 +38,12 @@ export function EditPostForm({ post, onSaved, onCancel }: { post: PostView; onSa
   const [touched, setTouched] = useState(false);
   const locked = lockedFields(post, post.hasEnrollments ?? false);
   const isLocked = (f: LockedField) => locked.includes(f);
-  const errors: DraftErrors = useMemo(() => validatePostDraft(draft), [draft]);
+  const errors: DraftErrors = useMemo(() => {
+    const all = validatePostDraft(draft);
+    // Solo se revisa el precio si el autor lo cambia: una publicación guardada antes del mínimo sigue siendo editable.
+    if (draft.price === post.price) delete all.price;
+    return all;
+  }, [draft, post.price]);
   const show = (k: keyof PostDraft) => (touched ? errors[k] : undefined);
   const set = <K extends keyof PostDraft>(k: K, v: PostDraft[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const blocked = editBlock(post);

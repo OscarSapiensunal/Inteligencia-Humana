@@ -22,7 +22,8 @@ from config.errors import DomainError
 
 from . import attendance, lifecycle, signals
 from .limits import (
-    APPLY_DEADLINE_MINUTES, CANCEL_DEADLINE_MINUTES, CAPACITY_MAX, check_publish_limits,
+    APPLY_DEADLINE_MINUTES, CANCEL_DEADLINE_MINUTES, CAPACITY_MAX, check_capacity, check_publish_limits,
+    validate_publish_price,
 )
 from .models import Post, PostResponse, SessionParticipant, TutoringSession, WaitlistEntry
 
@@ -153,8 +154,11 @@ def update_post(actor: Account, post_id: int, changes: dict) -> Post:
     if merged['modality'] == Post.Modality.VIRTUAL:
         merged['place'] = ''
     validate_post(merged)
-    if any(f in changes and changes[f] != getattr(post, f) for f in ('price', 'capacity')):
-        check_publish_limits(merged['price'], merged['capacity'])  # solo al cambiar precio o cupo
+    # Solo se revisa lo que cambia: una publicación ya guardada (p. ej. de $2.000) se puede editar sin tocar el precio.
+    if 'price' in changes and changes['price'] != post.price:
+        validate_publish_price(merged['price'])
+    if 'capacity' in changes and changes['capacity'] != post.capacity:
+        check_capacity(merged['capacity'])
     for field in (*EDIT_ALWAYS, *EDIT_WITHOUT_ENROLLMENTS):
         if field in changes:
             setattr(post, field, merged[field])
