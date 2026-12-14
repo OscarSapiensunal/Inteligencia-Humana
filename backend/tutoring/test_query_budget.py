@@ -39,7 +39,7 @@ class QueryBudgetTests(APITestCase):
             profile = TutorProfile.objects.create(approval_status='APPROVED', account=tutor, bio='Tutora de prueba con bio suficiente.',
                                                   active=True)
             profile.subjects.set(subjects)
-            start = timezone.now() + timedelta(days=2 + i)
+            start = (timezone.now() + timedelta(days=2 + i)).replace(hour=10, minute=0, second=0, microsecond=0)
             slot_for(profile, start, start + timedelta(hours=2)).save()
             learner = Account.objects.create(username=f'learner{i}@unal.edu.co',
                                              email=f'learner{i}@unal.edu.co', full_name=f'Aprendiz {i}')
@@ -60,7 +60,7 @@ class QueryBudgetTests(APITestCase):
         tutor = Account.objects.filter(tutor_profile__active=True).first()
         before = self.queries(f'/api/accounts/{tutor.pk}/')
         profile = tutor.tutor_profile
-        start = timezone.now() + timedelta(days=30)
+        start = (timezone.now() + timedelta(days=30)).replace(hour=10, minute=0, second=0, microsecond=0)
         for i in range(5):
             slot_for(profile, start + timedelta(days=i), start + timedelta(days=i, hours=1)).save()
         profile.subjects.add(*Subject.objects.all()[:5])

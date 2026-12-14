@@ -196,7 +196,7 @@ def create_local_admin(username: str, password: str) -> tuple[Account, bool]:
 
 DEMO_NAME = 'Prueba Demo'
 DEMO_PROFILE = {
-    'faculty': 'Facultad de Ingeniería', 'program': 'Ingeniería de Sistemas', 'semester': 5,
+    'faculty': 'Ingeniería', 'program': 'Ingeniería de Sistemas', 'semester': 5,
     'bio': 'Cuenta de prueba para revisar la plataforma. Sus tutorías son gratuitas y no tienen privilegios.',
     'subjects': ['Programación', 'Cálculo diferencial'],
 }

@@ -116,7 +116,7 @@ export function EditPostForm({ post, onSaved, onCancel }: { post: PostView; onSa
 
       {save.error ? <Notice tone="error">{save.error}</Notice> : null}
       <div className={s.row}>
-        <Button tone="primary" size="small" disabled={save.pending}>
+        <Button type="submit" tone="primary" size="small" disabled={save.pending}>
           {save.pending ? 'Guardando…' : 'Guardar cambios'}
         </Button>
         <Button tone="ghost" size="small" onClick={onCancel}>Cancelar</Button>
