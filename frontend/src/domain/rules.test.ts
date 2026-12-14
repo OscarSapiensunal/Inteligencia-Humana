@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { applyWindowOpen, cancelWindowOpen, isOnBoard, validatePostDraft, type PostDraft } from './rules.ts';
+import {
+  applyWindowOpen, cancelWindowOpen, isOnBoard, telephoneHref, validateAccountDetails, validatePostDraft, type PostDraft,
+} from './rules.ts';
 import type { Post } from './types.ts';
 
 // Lunes 14 de diciembre de 2026, 10:00. La sesión de prueba es el día siguiente, así que es futura.
@@ -64,4 +66,36 @@ test('las ofertas de un tutor rechazado salen de la cartelera; sus solicitudes n
   assert.equal(isOnBoard({ type: 'OFFER' }, 'APPROVED'), true);
   assert.equal(isOnBoard({ type: 'OFFER' }, 'PENDING'), true);
   assert.equal(isOnBoard({ type: 'REQUEST' }, 'REJECTED'), true);
+});
+
+const details = (over: Partial<{ program: string; semester: number | null; phone: string }> = {}) => ({
+  program: 'Ingeniería de Sistemas', semester: 5, phone: '300 123 4567', ...over,
+});
+
+test('el teléfono es obligatorio al guardar el perfil: vacío o solo espacios no pasan', () => {
+  for (const phone of ['', '   ']) {
+    const err = validateAccountDetails(details({ phone })).phone;
+    assert.match(err ?? '', /Escribe tu teléfono/);
+  }
+});
+
+test('el teléfono debe tener formato válido: 7 a 20 caracteres de dígitos, espacios, guiones o paréntesis', () => {
+  for (const phone of ['hola', '12', '3001234567abc']) {
+    assert.match(validateAccountDetails(details({ phone })).phone ?? '', /teléfono válido/);
+  }
+  for (const phone of ['3001234567', '+57 (300) 123-4567', ' 300 123 4567 ']) {
+    assert.equal(validateAccountDetails(details({ phone })).phone, undefined, phone);
+  }
+});
+
+test('un teléfono inválido o vacío no quita los errores de programa y semestre, ni al revés', () => {
+  const errors = validateAccountDetails({ program: 'x'.repeat(121), semester: 25, phone: '' });
+  assert.ok(errors.program && errors.semester && errors.phone);
+  assert.deepEqual(validateAccountDetails(details()), {});
+});
+
+test('telephoneHref arma el enlace tel: sin espacios ni guiones, y vacío si no hay teléfono', () => {
+  assert.equal(telephoneHref('300 123 4567'), 'tel:3001234567');
+  assert.equal(telephoneHref('+57 (300) 123-4567'), 'tel:+573001234567');
+  assert.equal(telephoneHref(''), '');
 });

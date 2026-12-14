@@ -70,9 +70,10 @@ export interface AccountDetailsDraft {
 
 export type AccountDetailsErrors = Partial<Record<keyof AccountDetailsDraft, string>>;
 
-/** Teléfono opcional: dígitos, prefijo + opcional, espacios, guiones o paréntesis; 7 a 20 caracteres. */
+/** Teléfono: dígitos, prefijo + opcional, espacios, guiones o paréntesis; 7 a 20 caracteres. */
 export const PHONE_PATTERN = /^\+?[0-9 ()-]{7,20}$/;
 
+/** Obligatorio al guardar el perfil. Espejo de accounts/serializers.py (validate_phone) y de models.PHONE_VALIDATOR. */
 export function validateAccountDetails(d: AccountDetailsDraft): AccountDetailsErrors {
   const errors: AccountDetailsErrors = {};
   if (d.program.trim().length > 120) errors.program = 'El programa admite hasta 120 caracteres.';
@@ -80,10 +81,18 @@ export function validateAccountDetails(d: AccountDetailsDraft): AccountDetailsEr
     errors.semester = 'El semestre va de 1 a 20.';
   }
   const phone = d.phone.trim();
-  if (phone && !PHONE_PATTERN.test(phone)) {
+  if (!phone) {
+    errors.phone = 'Escribe tu teléfono. Lo necesitamos para que tus contrapartes te contacten.';
+  } else if (!PHONE_PATTERN.test(phone)) {
     errors.phone = 'Escribe un teléfono válido, con 7 a 20 caracteres (dígitos, espacios, guiones o paréntesis).';
   }
   return errors;
+}
+
+/** Enlace tel: para un teléfono guardado con espacios o guiones. Vacío si no hay teléfono. */
+export function telephoneHref(phone: string): string {
+  const digits = phone.replace(/[^+\d]/g, '');
+  return digits ? `tel:${digits}` : '';
 }
 
 export interface PostDraft {

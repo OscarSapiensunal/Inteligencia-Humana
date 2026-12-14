@@ -48,6 +48,13 @@ class DemoLoginTests(APITestCase):
         self.assertEqual(self.client.get('/api/admin/synthetic-data/', **auth).status_code, 403)
         self.assertEqual(self.client.get('/api/admin/tutors/', **auth).status_code, 403)
 
+    def test_command_sets_the_example_phone_and_the_seed_does_not(self):
+        self.assertEqual(self.demo.phone, '')  # ensure_demo_account sin teléfono, como el seed
+        with mock.patch.dict('os.environ', {'DEMO_ACCOUNT_PASSWORD': DEMO_PASSWORD}, clear=False):
+            call_command('create_demo_account', stdout=StringIO())
+        self.demo.refresh_from_db()
+        self.assertEqual(self.demo.phone, '300 123 4567')
+
     def test_demo_flags_are_all_false_except_the_demo_one(self):
         self.demo.refresh_from_db()
         self.assertTrue(self.demo.is_local_demo)

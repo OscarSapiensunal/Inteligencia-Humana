@@ -10,7 +10,8 @@ DEMO_ACCOUNT_PASSWORD o se pide por teclado. Mínimo 6 caracteres; esa cifra sol
   python manage.py create_demo_account              # pide la contraseña dos veces
   DEMO_ACCOUNT_PASSWORD='...' python manage.py create_demo_account --from-env   # no hace nada sin la variable
 
-Si la cuenta ya existe, actualiza su perfil y cambia la contraseña.
+Si la cuenta ya existe, actualiza su perfil y cambia la contraseña. Deja el teléfono de ejemplo 300 123 4567
+(el seed no lo pone).
 """
 import os
 from getpass import getpass
@@ -38,7 +39,7 @@ class Command(BaseCommand):
             if password != getpass('Repite la contraseña: '):
                 raise CommandError('Las contraseñas no coinciden.')
         try:
-            account, created = services.ensure_demo_account(password)
+            account, created = services.ensure_demo_account(password, phone=services.EXAMPLE_PHONE)
         except DomainError as e:
             raise CommandError(e.detail)
         self.stdout.write(self.style.SUCCESS(

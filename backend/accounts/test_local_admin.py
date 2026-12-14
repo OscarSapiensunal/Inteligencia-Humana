@@ -170,6 +170,10 @@ class CreateLocalAdminTests(APITestCase):
         self.assertTrue(account.is_admin and account.is_local_admin)
         self.assertEqual(account.email, 'camilo@admin.local')
 
+    def test_admin_gets_the_example_phone(self):
+        self.run_command('--username', 'camilo', env={'LOCAL_ADMIN_PASSWORD': PASSWORD})
+        self.assertEqual(Account.objects.get(username='camilo').phone, '300 123 4567')
+
     def test_running_again_rotates_the_password(self):
         self.run_command(env={'LOCAL_ADMIN_PASSWORD': PASSWORD})
         out = self.run_command(env={'LOCAL_ADMIN_PASSWORD': 'otra-clave-larga-2'})

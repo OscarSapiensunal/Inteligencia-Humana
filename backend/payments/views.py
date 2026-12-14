@@ -155,11 +155,14 @@ class WompiWebhook(APIView):
 
 class RefundSerializer(PaymentSerializer):
     payer_name = serializers.CharField(source='payer.full_name')
+    # Para que el administrador ubique a quien pagó y lo contacte por la devolución (solo en este panel).
+    payer_email = serializers.CharField(source='payer.email')
+    payer_phone = serializers.CharField(source='payer.phone')
     reference = serializers.CharField()
     refund_error = serializers.CharField()
 
     class Meta(PaymentSerializer.Meta):
-        fields = PaymentSerializer.Meta.fields + ['payer_name', 'reference', 'refund_error']
+        fields = PaymentSerializer.Meta.fields + ['payer_name', 'payer_email', 'payer_phone', 'reference', 'refund_error']
 
 
 class AdminRefunds(APIView):
