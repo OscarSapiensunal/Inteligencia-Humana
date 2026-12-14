@@ -8,7 +8,7 @@ import { CalendarAutoSync as CalendarAutoSyncNotices } from '@/ui/components/Cal
 import { appUrl } from '@/ui/lib/appUrl';
 
 /**
- * Una sola sincronización por cuenta para toda la app: el banner y «Resincronizar tutorías» (Mis tutorías)
+ * Una sola sincronización por cuenta para toda la app: el banner y «Resincronizar calendar» (Mis tutorías)
  * leen el mismo estado. Así no corren dos sincronizaciones a la vez sobre la misma agenda.
  */
 const CalendarSyncContext = createContext<CalendarAutoSync | null>(null);

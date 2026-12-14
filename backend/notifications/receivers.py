@@ -36,10 +36,14 @@ def on_session_scheduled(sender, session_id, account_ids, **kwargs):
 
 @receiver(signals.sessions_cancelled)
 @_isolated
-def on_sessions_cancelled(sender, session_ids, exit_account_id=None, **kwargs):
+def on_sessions_cancelled(sender, session_ids, exit_account_id=None, actor_id=None, **kwargs):
     for session_id in session_ids:
         if exit_account_id is None:
-            services.notify_cancelled(session_id)
+            # Incluye a quien canceló/entregó el cupo: puede ya no ser participante (único aprendiz).
+            ids = list(TutoringSession.objects.get(pk=session_id).participants.values_list('account_id', flat=True))
+            if actor_id and actor_id not in ids:
+                ids.append(actor_id)
+            services.notify_cancelled(session_id, ids)
         else:
             # Cuenta que sale: el correo va a las otras personas de la tutoría, no a la cuenta que sale.
             others = list(TutoringSession.objects.get(pk=session_id).participants.exclude(

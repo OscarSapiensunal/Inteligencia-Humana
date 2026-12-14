@@ -166,7 +166,7 @@ export function MySessionsPage() {
         {cal?.active ? (
           <div className={s.row}>
             <Button tone="ghost" size="small" disabled={cal.busy} onClick={() => void cal.resync()}>
-              {cal.busy ? 'Sincronizando…' : 'Resincronizar tutorías'}
+              {cal.busy ? 'Sincronizando…' : 'Resincronizar calendar'}
             </Button>
             <p className={s.meta}>Agrega, actualiza o quita en Google Calendar las tutorías de tu agenda. Pide el permiso si falta.</p>
           </div>
