@@ -101,7 +101,7 @@ class NequiAndFallbackTests(DispersionBase):
         fake = self.wompi({('GET', '/banks'): [BANKS], ('POST', '/payouts'): [created('pay-nequi-1')]})
         payout = self.approve()
 
-        self.assertEqual(payout.amount, 50000)  # dos pagos de $25.000
+        self.assertEqual((payout.amount, payout.tutor_amount), (50000, 35000))  # dos pagos de $25.000; el tutor recibe 70 %
         self.assertEqual((payout.status, payout.wompi_payout_id, payout.sent_by_id), (PayoutRequest.Status.SENT,
                                                                                        'pay-nequi-1', None))
         self.assertEqual(payout.transfer_reference, 'Wompi Nequi pay-nequi-1')
@@ -110,7 +110,7 @@ class NequiAndFallbackTests(DispersionBase):
 
         body = fake.posts()[0]['body']
         tx = body['transactions'][0]
-        self.assertEqual(tx['amount'], 5000000)  # centavos
+        self.assertEqual(tx['amount'], 3500000)  # centavos: 70 % de $50.000
         self.assertEqual((tx['bankId'], tx['accountType'], tx['accountNumber']), ('bank-nequi', 'AHORROS', PHONE))
         self.assertEqual(body['accountId'], 'acc-0000')
         self.assertEqual(body['paymentType'], 'OTHER')
@@ -133,7 +133,7 @@ class NequiAndFallbackTests(DispersionBase):
         nequi_call, breb_call = fake.posts()
         self.assertEqual(breb_call['headers']['idempotency-key'], f'ih-payout-{payout.pk}-breb')
         tx = breb_call['body']['transactions'][0]
-        self.assertEqual((tx['key'], tx['amount'], tx['email']), (PHONE, 5000000, self.tutor.email))
+        self.assertEqual((tx['key'], tx['amount'], tx['email']), (PHONE, 3500000, self.tutor.email))
         self.assertNotIn('bankId', tx)
         resolve = [c for c in fake.calls if c['path'] == '/breb/keys/resolve'][0]
         self.assertEqual(resolve['body'], {'keyValue': PHONE, 'keyType': 'PHONE'})

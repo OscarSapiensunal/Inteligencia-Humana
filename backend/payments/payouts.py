@@ -21,7 +21,7 @@ from tutoring.models import SessionParticipant, TutoringSession
 
 from . import dispersions, evidence, payout_messages, payout_outbox
 from .dispersions import DispersionError
-from .models import Payment, PayoutEvidence, PayoutRequest
+from .models import Payment, PayoutEvidence, PayoutRequest, tutor_share
 
 logger = logging.getLogger(__name__)
 P = PayoutRequest.Status
@@ -172,8 +172,9 @@ def submit_request(tutor: Account, session_id: int, summary, files: list) -> Pay
         raise DomainError('NO_PAYMENTS', 'Ningún estudiante ha pagado esta tutoría por Wompi.', http.HTTP_409_CONFLICT)
     try:
         with transaction.atomic():
+            collected = collected_pesos(session)
             payout = PayoutRequest.objects.create(session=session, tutor=tutor, summary=summary,
-                                                  amount=collected_pesos(session))
+                                                  amount=collected, tutor_amount=tutor_share(collected))
     except IntegrityError:
         raise DomainError('ALREADY_REQUESTED', 'Ya enviaste la solicitud de pago de esta tutoría.', http.HTTP_409_CONFLICT)
     payout.expected_reviewers.set([p.payer_id for p in payments])
@@ -295,7 +296,7 @@ def _claim_for_wompi(payout_id: int) -> dict | None:
     payout.dispersion_attempted_at = timezone.now()
     payout.save(update_fields=['dispersion_attempted_at'])
     return {'payout_id': payout.pk, 'session_id': payout.session_id, 'name': payout.tutor.full_name,
-            'email': payout.tutor.email, 'phone': phone, 'amount_pesos': payout.amount}
+            'email': payout.tutor.email, 'phone': phone, 'amount_pesos': payout.tutor_amount}
 
 
 def _record_dispersion_error(payout_id: int, message: str) -> None:
@@ -355,7 +356,7 @@ def _target(payout: PayoutRequest) -> dict:
 def _payout_data(payout: PayoutRequest) -> dict:
     return {
         'id': str(payout.pk), 'status': payout.status, 'status_label': payout.get_status_display(),
-        'amount': payout.amount, 'currency': 'COP', 'summary': payout.summary,
+        'amount': payout.amount, 'tutor_amount': payout.tutor_amount, 'currency': 'COP', 'summary': payout.summary,
         'expected_count': required_reviewers(payout).count(), 'received_count': received_count(payout),
         'rejection_reason': payout.rejection_reason,
         'sent_on': payout.sent_on.isoformat() if payout.sent_on else None,

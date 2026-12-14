@@ -42,7 +42,8 @@ def _footer() -> list[str]:
 def _detail_rows(payout: PayoutRequest) -> list[tuple[str, str]]:
     post = payout.session.post
     return [('Tutoría', post.title), ('Materia', post.subject.name),
-            ('Cuándo', when(post.starts_at, post.ends_at)), ('Monto cobrado', money(payout.amount))]
+            ('Cuándo', when(post.starts_at, post.ends_at)), ('Monto cobrado', money(payout.amount)),
+            ('Monto para el tutor (70 %)', money(payout.tutor_amount))]
 
 
 def _details(payout: PayoutRequest) -> list[str]:
