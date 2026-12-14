@@ -5,9 +5,9 @@
 Al **publicar** una tutoría (oferta, solicitud o solicitud directa):
 
 - **$0 COP** — tutoría gratuita.
-- **$2.000 COP o más** — tutoría paga (hasta $500.000).
+- **$15.000 COP o más** — tutoría paga (hasta $500.000).
 
-Los montos entre **$1 y $1.999** se rechazan con un mensaje claro.
+Los montos entre **$1 y $14.999** se rechazan con un mensaje claro.
 
 ## Comportamiento
 

@@ -55,6 +55,14 @@ Desde el cambio que quitó el apartado, no existe el estado `AWAITING_PAYMENT` n
 
 `python manage.py sync_pending_payments` (timer cada 5 min, ver [DESPLIEGUE-VPS.md](DESPLIEGUE-VPS.md)) solo consulta a Wompi los pagos pendientes.
 
+## Reparto 70/30 y precio mínimo
+
+- **Reparto:** el tutor recibe el 70 % de lo que pagaron los aprendices de su tutoría, y la plataforma se queda con el 30 %. El monto del tutor se fija al crear la solicitud (`PayoutRequest.tutor_amount`), con `payments.models.tutor_share`. Se redondea hacia abajo a pesos enteros, así que nunca se paga más del 70 %: $20.000 cobrados dan $14.000 al tutor; $14.999 dan $10.499.
+- **Monto cobrado:** `PayoutRequest.amount` sigue siendo lo cobrado. Si ese valor cambia después de aprobar (pago anulado o reembolsado), no se envía el pago.
+- **Solicitudes anteriores al reparto:** la migración `payments/0009` copia lo cobrado en `tutor_amount`. Esas solicitudes siguen con el 100 %, como se acordó al pedirlas.
+- **Precio mínimo pagado:** $15.000 COP. Una publicación pagada por debajo se rechaza al crearla o al cambiar su precio (`tutoring/limits.py`). Gratis ($0) sigue permitido.
+- **Publicaciones anteriores:** las de $2.000 o de cualquier monto anterior siguen visibles y pagables. Editarlas sin cambiar el precio no las invalida; el mínimo solo se revisa cuando el precio cambia.
+
 ## Pago a tutores por Pagos a Terceros
 
 Cuando el administrador aprueba la solicitud de pago de un tutor (con sus evidencias y las opiniones de quienes pagaron), la plataforma envía el dinero al tutor por Pagos a Terceros de Wompi. No hace falta transferir a mano.
@@ -84,7 +92,7 @@ Variables (solo nombres en `backend/.env.example`; los valores van en el VPS y n
 | `WOMPI_PAYOUTS_ACCOUNT_ID` | No | Cuenta de origen (`accountId`). Si falta, se busca en `GET /accounts` la única Wompi Cuenta activa. |
 | `WOMPI_PAYOUTS_BASE_URL` | No | Por defecto: `https://api.payouts.wompi.co` en producción o `https://api.sandbox.payouts.wompi.co` en sandbox (según `WOMPI_ENV`). Acepta la raíz o la URL con `/v2`. |
 
-Comisión: Wompi cobra al saldo de la Wompi Cuenta por cada dispersión exitosa **$1.849 + 0,4 % + IVA**, además del monto. El tutor recibe el monto completo de su pago, y el comercio absorbe la comisión. Ejemplo: una solicitud de $50.000 cuesta al comercio unos $2.438 (1.849 + 200 de 0,4 %, más 19 % de IVA sobre 2.049). Si el saldo no alcanza, Wompi rechaza la dispersión y el pago queda para envío a mano.
+Comisión: Wompi cobra al saldo de la Wompi Cuenta por cada dispersión exitosa **$1.849 + 0,4 % + IVA**, además del monto. El tutor recibe el 70 % de lo cobrado, y el comercio (la plataforma) absorbe la comisión de Wompi con su 30 %. Ejemplo: en una tutoría con $50.000 cobrados, el tutor recibe $35.000 y la dispersión cuesta al comercio unos $2.438 (1.849 + 200 de 0,4 %, más 19 % de IVA sobre 2.049). Si el saldo no alcanza, Wompi rechaza la dispersión y el pago queda para envío a mano.
 
 Lo que no está verificado (revisar en sandbox antes de activar):
 
