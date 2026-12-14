@@ -91,6 +91,7 @@ Variables (solo nombres en `backend/.env.example`; los valores van en el VPS y n
 | `WOMPI_PAYOUTS_USER_PRINCIPAL_ID` | Sí | `user-principal-id` (UUID) del usuario que dispersa. |
 | `WOMPI_PAYOUTS_ACCOUNT_ID` | No | Cuenta de origen (`accountId`). Si falta, se busca en `GET /accounts` la única Wompi Cuenta activa. |
 | `WOMPI_PAYOUTS_BASE_URL` | No | Por defecto: `https://api.payouts.wompi.co` en producción o `https://api.sandbox.payouts.wompi.co` en sandbox (según `WOMPI_ENV`). Acepta la raíz o la URL con `/v2`. |
+| `WOMPI_PAYOUTS_EVENTS_SECRET` | No para enviar; sí para recibir eventos | Secreto de eventos de Pagos a Terceros (Desarrolladores › Pagos a Terceros › Secretos de integración). No es `WOMPI_EVENTS_SECRET` (recaudo). Sin él, `POST payments/wompi/payouts/webhook/` responde 503. |
 
 Comisión: Wompi cobra al saldo de la Wompi Cuenta por cada dispersión exitosa **$1.849 + 0,4 % + IVA**, además del monto. El tutor recibe el 70 % de lo cobrado, y el comercio (la plataforma) absorbe la comisión de Wompi con su 30 %. Ejemplo: en una tutoría con $50.000 cobrados, el tutor recibe $35.000 y la dispersión cuesta al comercio unos $2.438 (1.849 + 200 de 0,4 %, más 19 % de IVA sobre 2.049). Si el saldo no alcanza, Wompi rechaza la dispersión y el pago queda para envío a mano.
 
@@ -100,6 +101,22 @@ Lo que no está verificado (revisar en sandbox antes de activar):
 - Que Nequi aparezca en `GET /banks` con `code` 1507 o con «NEQUI» en el nombre. El código busca ambas cosas.
 - Que la cuenta de la Wompi Cuenta se identifique por «WOMPI» en algún campo de `GET /accounts`. Si no aparece una sola, se pide `WOMPI_PAYOUTS_ACCOUNT_ID`.
 - La validación de titular de Bre-B (`holder`) no se envía: el sistema no guarda el documento del tutor, así que no puede comprobar que el celular es suyo. El dinero va al celular que el tutor puso en su perfil, y el nombre que devuelve Wompi viene enmascarado.
+
+Eventos de Pagos a Terceros (confirmación por webhook):
+
+- **URL en el panel de Wompi** (Desarrolladores › Pagos a Terceros, una por ambiente): `https://api.129.213.100.174.sslip.io/api/payments/wompi/payouts/webhook/` (`POST`, en la ruta `payments/wompi/payouts/webhook/`). Es distinta de la de recaudo (`payments/wompi/webhook/`). Wompi reintenta hasta 3 veces si no recibe un `2xx`.
+- **Eventos:** `payout.updated` (estado del lote) y `transaction.updated` (estado de la transferencia; trae `payoutId`).
+- **Firma:** `SHA256(valores de signature.properties en ese orden + timestamp + WOMPI_PAYOUTS_EVENTS_SECRET)`, comparada con el encabezado `X-Event-Checksum` y con `signature.checksum`. Los `properties` se leen de cada evento, no se fijan en el código. Sin secreto responde 503; firma inválida, 403.
+- **Qué hace con cada veredicto** (`payments/payouts.py`, `apply_wompi_event`). Solo los estados finales cambian algo; `PENDING`, `PROCESSING` y `PENDING_APPROVAL` se ignoran.
+  - `APPROVED` o `TOTAL_PAYMENT`: el envío queda confirmado. Si la solicitud ya estaba `SENT`, no cambia. Si seguía `APPROVED` (el envío quedó sin registrar por un timeout), pasa a `SENT` para que nadie la transfiera a mano otra vez.
+  - `FAILED`, `REJECTED`, `NOT_APPROVED` o `PARTIAL_PAYMENT`: si la solicitud estaba `SENT` por Wompi, vuelve a `APPROVED` (revisión manual) con el motivo de Wompi en `dispersion_error`. Nunca se reenvía sola: `dispersion_attempted_at` ya está marcado.
+  - Si la solicitud ya la transfirió el administrador a mano y Wompi también confirma el envío, `dispersion_error` avisa de posible pago doble.
+- **Guardado:** el veredicto queda en `PayoutRequest.wompi_status`. Un evento repetido con el mismo resultado no cambia nada. Un veredicto contrario al ya guardado se registra en el log y no se aplica (gana el primero).
+- **Búsqueda:** por `payoutId` de la transacción o por el id del lote, contra `wompi_payout_id` guardado al dispersar. Si no hay coincidencia, por la referencia que mandamos (`ih-payout-<id>-nequi` o `-breb`). Una referencia o id desconocidos responden 200 y no cambian nada.
+- **Monto:** el evento debe traer `amountInCents = tutor_amount × 100`. Si no coincide, se ignora y se registra.
+- **Respuesta:** 200 sin llamar a Wompi. Si la base de datos falla, responde 500 y Wompi reintenta.
+
+Lo que no está verificado todavía en sandbox: que `payout.id` del evento `payout.updated` sea el mismo `payoutId` que devuelve `POST /payouts`. El código busca por los dos (id y referencia) y no aplica un evento cuyo id no coincide con el guardado. Antes de activar en producción conviene revisar un lote real.
 
 Activar en producción: poner `WOMPI_PAYOUTS_API_KEY` y `WOMPI_PAYOUTS_USER_PRINCIPAL_ID` (y `WOMPI_PAYOUTS_ACCOUNT_ID` si se quiere fijar la cuenta) en el entorno del backend del VPS y reiniciar. Sin esas dos variables, el comportamiento es el de siempre.
 
