@@ -15,7 +15,8 @@ from django.test import TestCase
 from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 
-from accounts.models import Account, AvailabilitySlot, TutorProfile
+from accounts.availability import slot_for
+from accounts.models import Account, TutorProfile
 from catalog.models import Category, Subject
 from tutoring import services
 from tutoring.models import Post, PostResponse
@@ -28,7 +29,7 @@ def make_account(user: str, tutor_of: list[Subject] | None = None) -> Account:
     email = f'{user}@unal.edu.co'
     account = Account.objects.create(username=email, email=email, full_name=user.title())
     if tutor_of is not None:
-        profile = TutorProfile.objects.create(account=account, active=True)
+        profile = TutorProfile.objects.create(approval_status='APPROVED', account=account, active=True)
         profile.subjects.set(tutor_of)
     return account
 
@@ -64,11 +65,10 @@ class LockUsageOrderTests(TestCase):
         self.subject = Subject.objects.create(category=Category.objects.create(name='Académico'), name='Cálculo')
         self.learner = make_account('ana')
         self.tutor = make_account('beto', tutor_of=[self.subject])
-        self.start = (timezone.now() + timedelta(days=2)).replace(microsecond=0)
+        # Hora fija: si se corre de noche, la franja cruzaría medianoche y violaría slot_end_after_start.
+        self.start = (timezone.now() + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
         self.end = self.start + timedelta(hours=2)
-        AvailabilitySlot.objects.create(tutor_profile=self.tutor.tutor_profile,
-                                        starts_at=self.start - timedelta(hours=1),
-                                        ends_at=self.end + timedelta(hours=1))
+        slot_for(self.tutor.tutor_profile, self.start - timedelta(hours=1), self.end + timedelta(hours=1)).save()
 
     def recorder(self):
         """Envuelve lock_accounts y assert_free para registrar el orden de llamadas."""
@@ -89,7 +89,7 @@ class LockUsageOrderTests(TestCase):
     def direct_request(self, author, tutor):
         return services.create_direct_request(author, tutor, {
             'subject': self.subject, 'title': 'Límites', 'description': '', 'modality': 'VIRTUAL', 'place': '',
-            'price': 20000, 'starts_at': self.start, 'ends_at': self.end})
+            'price': 0, 'starts_at': self.start, 'ends_at': self.end})
 
     def test_answer_direct_request_locks_both_accounts_before_checking(self):
         post = self.direct_request(self.learner, self.tutor)
@@ -110,7 +110,7 @@ class LockUsageOrderTests(TestCase):
     def test_respond_to_request_locks_only_the_responder(self):
         request = services.create_post(self.learner, {
             'type': Post.Type.REQUEST, 'subject': self.subject, 'title': 'Integrales', 'description': '',
-            'modality': 'VIRTUAL', 'place': '', 'price': 20000, 'capacity': 1,
+            'modality': 'VIRTUAL', 'place': '', 'price': 0, 'capacity': 1,
             'starts_at': self.start, 'ends_at': self.end})
         events, lock_patch, free_patch = self.recorder()
         with lock_patch, free_patch:
@@ -120,7 +120,7 @@ class LockUsageOrderTests(TestCase):
     def test_accept_locks_post_then_accounts_in_id_order(self):
         request = services.create_post(self.learner, {
             'type': Post.Type.REQUEST, 'subject': self.subject, 'title': 'Integrales', 'description': '',
-            'modality': 'VIRTUAL', 'place': '', 'price': 20000, 'capacity': 1,
+            'modality': 'VIRTUAL', 'place': '', 'price': 0, 'capacity': 1,
             'starts_at': self.start, 'ends_at': self.end})
         response = services.respond(self.tutor, request.pk, 'Puedo explicar integrales por partes con ejemplos.')
 

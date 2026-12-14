@@ -4,7 +4,10 @@ import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction } from '@/application/useAsync';
 import { useCatalog } from '@/application/useCatalog';
-import { toDate, validatePostDraft, type DraftErrors, type PostDraft } from '@/domain/rules';
+import {
+  CAPACITY_MAX, CAPACITY_MIN, PRICE_MAX, PRICE_MIN, formatPesosLimit, isApprovedTutor, toDate, validatePostDraft,
+  type DraftErrors, type PostDraft,
+} from '@/domain/rules';
 import type { Modality, PostType } from '@/domain/types';
 import { Flyer } from '@/ui/components/Flyer';
 import { Button, Notice, Segmented, SelectField, TextArea, TextField } from '@/ui/components/controls';
@@ -21,13 +24,13 @@ export function PublishPage() {
   const { categories, subjects } = useCatalog();
   const navigate = useNavigate();
   const [params] = useSearchParams();
-  const isTutor = !!account?.tutorProfile?.active;
+  const isTutor = isApprovedTutor(account);
 
   const [draft, setDraft] = useState<PostDraft>(() => {
     const type: PostType = params.get('tipo') === 'oferta' && isTutor ? 'OFFER' : 'REQUEST';
     return {
       type, subjectId: '', title: '', description: '', modality: 'IN_PERSON', place: '',
-      price: 0, capacity: type === 'OFFER' ? 4 : 1, date: tomorrow(), startTime: '14:00', endTime: '16:00',
+      price: PRICE_MIN, capacity: type === 'OFFER' ? 4 : 1, date: tomorrow(), startTime: '14:00', endTime: '16:00',
     };
   });
   const [touched, setTouched] = useState(false);
@@ -77,7 +80,11 @@ export function PublishPage() {
               ]}
             />
             {!isTutor ? (
-              <p className={s.hint}>Para ofrecer clases, <Link to="/perfil#tutor">activa tu perfil de tutor</Link>.</p>
+              <p className={s.hint}>
+                {account?.tutorProfile?.active
+                  ? <>Podrás ofrecer clases cuando aprueben tu perfil. <Link to="/perfil#tutor">Ver el estado</Link>.</>
+                  : <>Para ofrecer clases, <Link to="/perfil#tutor">activa tu perfil de tutor</Link>.</>}
+              </p>
             ) : null}
           </div>
 
@@ -126,14 +133,28 @@ export function PublishPage() {
           </fieldset>
 
           <div className={s.two}>
-            <TextField
-              label={isOffer ? 'Valor por persona (COP)' : 'Pago total de la sesión (COP)'}
-              hint={isOffer ? 'Escribe 0 si es gratis.' : 'Es lo que pagas por toda la sesión, no por hora.'}
-              type="number" inputMode="numeric" min={0} step={1000}
-              value={Number.isNaN(draft.price) ? '' : draft.price} error={show('price')}
-              onChange={(e) => set('price', e.target.value === '' ? 0 : Math.round(Number(e.target.value)))} />
+            <div className={s.priceBlock}>
+              <label className={s.freeRow}>
+                <input
+                  type="checkbox"
+                  checked={draft.price === 0}
+                  onChange={(e) => set('price', e.target.checked ? 0 : PRICE_MIN)}
+                />
+                Tutoría gratuita (sin pago en Wompi)
+              </label>
+              {draft.price === 0 ? (
+                <p className={s.hint}>Los participantes se inscriben sin pasar por el pago en línea.</p>
+              ) : (
+                <TextField
+                  label={isOffer ? 'Valor por persona (COP)' : 'Pago total de la sesión (COP)'}
+                  hint={`Gratis ($0) o entre ${formatPesosLimit(PRICE_MIN)} y ${formatPesosLimit(PRICE_MAX)} COP. ${isOffer ? 'Valor por persona.' : 'Es lo que pagas por toda la sesión, no por hora.'}`}
+                  type="number" inputMode="numeric" min={PRICE_MIN} max={PRICE_MAX} step={1000}
+                  value={Number.isNaN(draft.price) ? '' : draft.price} error={show('price')}
+                  onChange={(e) => set('price', e.target.value === '' ? PRICE_MIN : Math.round(Number(e.target.value)))} />
+              )}
+            </div>
             {isOffer ? (
-              <TextField label="Cupo" type="number" min={1} max={30} value={draft.capacity} error={show('capacity')}
+              <TextField label="Cupo" type="number" min={CAPACITY_MIN} max={CAPACITY_MAX} value={draft.capacity} error={show('capacity')}
                 onChange={(e) => set('capacity', Math.round(Number(e.target.value)))} />
             ) : null}
           </div>

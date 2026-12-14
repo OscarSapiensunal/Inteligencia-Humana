@@ -18,7 +18,7 @@ CAMILO = 'clagosm@unal.edu.co'
 
 def real_camilo(**extra):
     return Account.objects.create(username=CAMILO, email=CAMILO, full_name='Camilo',
-                                 is_admin=True, **extra)
+                                 is_admin=True, is_local_admin=True, **extra)
 
 
 class CamiloProfileTests(APITestCase):
@@ -52,14 +52,14 @@ class CamiloProfileTests(APITestCase):
         self.assertGreater(len(profile.bio), 200)
         self.assertIn('Programación', set(profile.subjects.values_list('name', flat=True)))
         self.assertGreaterEqual(profile.subjects.count(), 3)
-        days = {s.starts_at.date() for s in AvailabilitySlot.objects.filter(tutor_profile=profile)}
+        days = {s.weekday for s in AvailabilitySlot.objects.filter(tutor_profile=profile)}
         self.assertGreaterEqual(len(days), 3)
 
     def test_open_future_offer_of_his_own(self):
         synthetic.enable()
         offers = Post.objects.filter(author=self.camilo, type=Post.Type.OFFER, status=Post.Status.OPEN,
                                      starts_at__gt=timezone.now())
-        self.assertEqual(offers.count(), 1)
+        self.assertEqual(offers.count(), 2)  # oferta pagada y oferta gratuita de demo
 
     def test_four_completed_sessions_as_tutor_with_demo_learners(self):
         synthetic.enable()
@@ -99,7 +99,7 @@ class CamiloProfileTests(APITestCase):
     def test_two_open_posts_of_his_own(self):
         synthetic.enable()
         open_posts = Post.objects.filter(author=self.camilo, status=Post.Status.OPEN)
-        self.assertEqual(open_posts.count(), 2)
+        self.assertEqual(open_posts.count(), 3)  # dos ofertas y una solicitud abierta
         self.assertTrue(all(p.starts_at > timezone.now() for p in open_posts))
 
     def test_two_to_three_scheduled_sessions_as_tutor_or_learner(self):

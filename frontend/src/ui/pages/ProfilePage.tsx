@@ -4,10 +4,12 @@ import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction } from '@/application/useAsync';
 import { useCatalog } from '@/application/useCatalog';
-import { toDate, validateAccountDetails } from '@/domain/rules';
+import { approvalOf, validateAccountDetails } from '@/domain/rules';
+import { mergeSlots, slotsForDays, validateSlotDraft } from '@/domain/weekdaySlots';
 import type { AvailabilitySlot } from '@/domain/types';
 import { Avatar, Button, Notice, TextArea, TextField } from '@/ui/components/controls';
-import { formatDay, formatRange, tutoringsDone } from '@/ui/lib/format';
+import { DataExport } from '@/ui/components/DataExport';
+import { formatSlot, reputationLine, WEEKDAYS } from '@/ui/lib/format';
 import s from './ProfilePage.module.css';
 
 export function ProfilePage() {
@@ -21,7 +23,10 @@ export function ProfilePage() {
   const [bio, setBio] = useState(tp?.bio ?? '');
   const [subjectIds, setSubjectIds] = useState<string[]>(tp?.subjectIds ?? []);
   const [slots, setSlots] = useState<AvailabilitySlot[]>(tp?.availability ?? []);
-  const [slot, setSlot] = useState({ date: '', from: '14:00', to: '16:00' });
+  // Días marcados (0 = lunes ... 6 = domingo) y horario. Cada día marcado se convierte en una franja.
+  const [slot, setSlot] = useState<{ days: number[]; from: string; to: string }>({ days: [], from: '14:00', to: '16:00' });
+  const [slotTried, setSlotTried] = useState(false);
+  const slotErrors = validateSlotDraft(slot);
   const [saved, setSaved] = useState(false);
   const save = useAction(profiles.saveTutorProfile);
 
@@ -42,13 +47,14 @@ export function ProfilePage() {
   const toggleSubject = (id: string) =>
     setSubjectIds((xs) => (xs.includes(id) ? xs.filter((x) => x !== id) : [...xs, id]));
 
+  const toggleDay = (day: number) =>
+    setSlot((d) => ({ ...d, days: d.days.includes(day) ? d.days.filter((x) => x !== day) : [...d.days, day] }));
+
   const addSlot = () => {
-    if (!slot.date) return;
-    const startsAt = toDate(slot.date, slot.from);
-    const endsAt = toDate(slot.date, slot.to);
-    if (endsAt <= startsAt) return;
-    setSlots((xs) => [...xs, { id: `new-${Date.now()}`, startsAt: startsAt.toISOString(), endsAt: endsAt.toISOString() }]
-      .sort((a, b) => a.startsAt.localeCompare(b.startsAt)));
+    setSlotTried(true);
+    if (Object.keys(slotErrors).length) return;
+    setSlots((xs) => mergeSlots(xs, slotsForDays(slot.days, slot.from, slot.to)));
+    setSlotTried(false);
   };
 
   const submitDetails = async (e: FormEvent) => {
@@ -75,7 +81,7 @@ export function ProfilePage() {
         <div>
           <h1 className={s.title}>{a.fullName}</h1>
           <p className={s.muted}>{a.institutionalEmail}{a.faculty ? `, Facultad de ${a.faculty}` : ''}</p>
-          <p className={s.muted}>{tutoringsDone(a.completedTutorings)}</p>
+          <p className={s.muted}>{reputationLine(a)}</p>
         </div>
       </header>
 
@@ -88,7 +94,9 @@ export function ProfilePage() {
           placeholder="Ingeniería de Sistemas y Computación" onChange={(e) => setProgram(e.target.value)} />
         <TextField label="Semestre (opcional)" type="number" inputMode="numeric" min={1} max={20} step={1}
           value={semesterText} error={detailError('semester')} onChange={(e) => setSemesterText(e.target.value)} />
-        <TextField label="Teléfono (opcional)" type="tel" value={phone} maxLength={30} error={detailError('phone')}
+        {!a.phone ? <Notice>Tu cuenta aún no tiene teléfono. Escríbelo para poder guardar los datos del perfil.</Notice> : null}
+        <TextField label="Teléfono" type="tel" autoComplete="tel" required value={phone} maxLength={30}
+          error={detailError('phone')}
           hint="Es privado. Solo lo ven tus contrapartes en tutorías programadas, nunca en los listados."
           onChange={(e) => setPhone(e.target.value)} />
         {saveDetails.error ? <Notice tone="error">{saveDetails.error}</Notice> : null}
@@ -97,6 +105,10 @@ export function ProfilePage() {
           {saveDetails.pending ? 'Guardando…' : 'Guardar datos'}
         </Button>
       </form>
+
+      <DataExport />
+
+      <TutorStatus />
 
       <form id="tutor" className={s.form} onSubmit={submit}>
         <div className={s.switchRow}>
@@ -134,24 +146,40 @@ export function ProfilePage() {
 
           <div>
             <p className={s.label}>Disponibilidad</p>
-            <p className={s.muted}>Franjas en las que puedes dar tutorías. Se muestran en tu perfil público.</p>
+            <p className={s.muted}>
+              Horarios que se repiten cada semana, en los que puedes dar tutorías. Se muestran en tu perfil público.
+              Marca los días de la franja: se crea una franja por cada día marcado al guardar el perfil.
+            </p>
             {slots.length ? (
               <ul className={s.slots}>
                 {slots.map((x) => (
                   <li key={x.id}>
-                    <span>{formatDay(x.startsAt)}, {formatRange(x.startsAt, x.endsAt)}</span>
+                    <span>{formatSlot(x)}</span>
                     <button type="button" className={s.remove} onClick={() => setSlots((xs) => xs.filter((y) => y.id !== x.id))}>
-                      Quitar<span className="visually-hidden"> franja del {formatDay(x.startsAt)}</span>
+                      Quitar<span className="visually-hidden"> franja {formatSlot(x)}</span>
                     </button>
                   </li>
                 ))}
               </ul>
             ) : null}
             <div className={s.addSlot}>
-              <TextField label="Día" type="date" value={slot.date} onChange={(e) => setSlot({ ...slot, date: e.target.value })} />
+              <fieldset className={s.days} aria-describedby={slotTried && slotErrors.days ? 'slot-days-error' : undefined}>
+                <legend className={s.daysLegend}>Días de la semana</legend>
+                <div className={s.dayList}>
+                  {WEEKDAYS.map((name, i) => (
+                    <label key={name} className={s.day}>
+                      <input type="checkbox" checked={slot.days.includes(i)} onChange={() => toggleDay(i)} />
+                      <span>{name}</span>
+                    </label>
+                  ))}
+                </div>
+                {slotTried && slotErrors.days ? <p id="slot-days-error" className={s.fieldError}>{slotErrors.days}</p> : null}
+              </fieldset>
               <TextField label="Desde" type="time" value={slot.from} onChange={(e) => setSlot({ ...slot, from: e.target.value })} />
-              <TextField label="Hasta" type="time" value={slot.to} onChange={(e) => setSlot({ ...slot, to: e.target.value })} />
-              <Button tone="ghost" onClick={addSlot} disabled={!slot.date}>Agregar franja</Button>
+              <TextField label="Hasta" type="time" value={slot.to}
+                error={slotTried ? slotErrors.time : undefined}
+                onChange={(e) => setSlot({ ...slot, to: e.target.value })} />
+              <Button tone="ghost" onClick={addSlot}>Agregar franja</Button>
             </div>
           </div>
         </fieldset>
@@ -162,4 +190,30 @@ export function ProfilePage() {
       </form>
     </div>
   );
+}
+
+/** Estado de la revisión del perfil de tutor, en palabras simples y con el siguiente paso. */
+function TutorStatus() {
+  const { account } = useSession();
+  const status = approvalOf(account!);
+  if (!status) return null;
+  const note = account!.tutorProfile?.reviewNote;
+  if (status === 'PENDING') {
+    return (
+      <Notice>
+        <strong>Tu perfil de tutor está en revisión.</strong> Una persona de la administración lo está mirando.
+        Mientras tanto puedes pedir tutorías. Podrás enseñar apenas lo aprueben.
+      </Notice>
+    );
+  }
+  if (status === 'REJECTED') {
+    return (
+      <Notice tone="error">
+        <strong>Tu perfil de tutor no fue aprobado.</strong>{' '}
+        {note ? <>Motivo: {note}. </> : null}
+        Corrige tu perfil abajo y guárdalo: volverá a revisión.
+      </Notice>
+    );
+  }
+  return <Notice tone="success"><strong>Tu perfil de tutor está aprobado.</strong> Ya puedes publicar clases y postularte a solicitudes.</Notice>;
 }

@@ -2,12 +2,13 @@
 .title { font-size: clamp(var(--t-48), 7vw, var(--t-88)); font-weight: 900; font-stretch: 62%; }
 
 .section { margin-top: var(--s-5); }
-.syncPanel { margin-bottom: var(--s-4); }
 .h2 {
   font-size: var(--t-36);
   padding-bottom: var(--s-2);
   margin-bottom: var(--s-4);
   border-bottom: 2px solid var(--ink);
+  /* La barra superior es fija: al saltar a un título (p. ej. "Calificar ahora" → #historial) no queda tapado. */
+  scroll-margin-top: 7rem;
 }
 .muted { color: var(--ink-soft); }
 .row { display: flex; flex-wrap: wrap; gap: var(--s-2); }
@@ -44,6 +45,9 @@
   background: var(--wall);
 }
 .role[data-role='TUTOR'] { background: var(--pen); color: var(--paper); }
+.tags { display: flex; flex-wrap: wrap; gap: var(--s-2); align-items: center; }
+/* Tutoría pasando ahora: mismo tamaño que el rol, en el color de "todo bien" para que se vea de un vistazo. */
+.live { font-size: var(--t-12); font-weight: 800; padding: 1px 6px; background: var(--ok); color: var(--paper); }
 .meta { font-size: var(--t-14); color: var(--ink-soft); }
 .meta[data-status='ACCEPTED'] { color: var(--ok); font-weight: 650; }
 .meta[data-status='REJECTED'] { text-decoration: line-through; }
@@ -90,3 +94,51 @@ a.item:hover .itemTitle { color: var(--pen); text-decoration: underline; }
   .cols { grid-template-columns: 1fr; gap: 0; }
   .slot { grid-template-columns: 64px 1fr; }
 }
+
+.item .linkButton { justify-self: start; }
+
+.timelineWrap { display: grid; gap: var(--s-2); margin-top: var(--s-2); width: 100%; }
+.timeline {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 var(--s-3);
+  border-left: 2px solid var(--line);
+  display: grid;
+  gap: var(--s-2);
+}
+.timelineEvent {
+  display: grid;
+  grid-template-columns: minmax(72px, 96px) 1fr;
+  gap: var(--s-2);
+  position: relative;
+}
+.timelineEvent::before {
+  content: '';
+  position: absolute;
+  left: calc(-1 * var(--s-3) - 5px);
+  top: 0.35em;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--ink-soft);
+}
+.timelineEvent[data-kind='CANCELACION']::before,
+.timelineEvent[data-kind='REEMBOLSO']::before { background: var(--alert); }
+.timelineEvent[data-kind='PAGO']::before { background: var(--ok); }
+.timelineWhen {
+  font-size: var(--t-12);
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+.timelineText {
+  margin: 0;
+  font-size: var(--t-14);
+  line-height: 1.4;
+}
+
+@media (max-width: 480px) {
+  .timelineEvent { grid-template-columns: 1fr; gap: 0; }
+  .timelineWhen { font-size: var(--t-12); }
+}
+
+.reviewNotice { margin-bottom: var(--s-4); }

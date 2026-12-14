@@ -9,7 +9,8 @@ from django.core.cache import cache
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from accounts.models import Account, AvailabilitySlot, TutorProfile
+from accounts.availability import slot_for
+from accounts.models import Account, TutorProfile
 from catalog.models import Category, Subject
 from tutoring.models import Post
 
@@ -97,10 +98,10 @@ class TutorSearchTests(APITestCase):
     def tutor(self, user, name, bio, subjects):
         email = f'{user}@unal.edu.co'
         account = Account.objects.create(username=email, email=email, full_name=name)
-        profile = TutorProfile.objects.create(account=account, bio=bio, active=True)
+        profile = TutorProfile.objects.create(approval_status='APPROVED', account=account, bio=bio, active=True)
         profile.subjects.set(subjects)
-        AvailabilitySlot.objects.create(tutor_profile=profile, starts_at=timezone.now() + timedelta(days=1),
-                                        ends_at=timezone.now() + timedelta(days=1, hours=2))
+        start = (timezone.now() + timedelta(days=1)).replace(hour=10, minute=0, second=0, microsecond=0)
+        slot_for(profile, start, start + timedelta(hours=2)).save()
         return account
 
     def ids(self, **params):

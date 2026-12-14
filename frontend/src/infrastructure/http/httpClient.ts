@@ -8,8 +8,11 @@ import { DomainError } from '@/domain/rules';
 const ACCESS = 'ih-access';
 const REFRESH = 'ih-refresh';
 
+const NETWORK_MESSAGE = 'No pudimos conectarnos con el servidor. Revisa tu conexión e intenta de nuevo.';
+const SERVER_MESSAGE = 'El servidor tuvo un problema. Intenta de nuevo en un momento.';
+
 const camel = (s: string) => s.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
-const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
+export const snake = (s: string) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 
 function mapKeys(value: unknown, fn: (k: string) => string): unknown {
   if (Array.isArray(value)) return value.map((v) => mapKeys(v, fn));
@@ -44,21 +47,50 @@ export function createHttpClient(baseUrl: string) {
     return true;
   }
 
-  async function request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
-    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+  /**
+   * Una petición con el token. Si el access expiró (401), lo renueva una vez y repite.
+   * Un cuerpo `FormData` (subida de archivos) va tal cual: el navegador pone su Content-Type con el límite.
+   */
+  async function send(method: string, path: string, body?: unknown, retry = true): Promise<Response> {
+    const isForm = body instanceof FormData;
+    const headers: Record<string, string> = isForm ? {} : { 'Content-Type': 'application/json' };
     if (tokens.access) headers.Authorization = `Bearer ${tokens.access}`;
-    const res = await fetch(`${baseUrl}${path}`, {
-      method, headers, body: body === undefined ? undefined : JSON.stringify(mapKeys(body, snake)),
-    });
-    if (res.status === 401 && retry && (await refreshAccess())) return request<T>(method, path, body, false);
-    if (res.status === 204) return undefined as T;
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) {
-      // Formato de error del backend (backend/config/errors.py): { code, detail }
-      const err = data as { code?: string; detail?: string };
-      throw new DomainError(err.code ?? `HTTP_${res.status}`, err.detail ?? 'No pudimos completar la acción. Intenta de nuevo.');
+    const payload = body === undefined ? undefined : isForm ? body : JSON.stringify(mapKeys(body, snake));
+    let res: Response;
+    try {
+      res = await fetch(`${baseUrl}${path}`, { method, headers, body: payload });
+    } catch {
+      // Sin red, servidor caído o bloqueo del navegador: fetch no da una respuesta que leer.
+      throw new DomainError('NETWORK', NETWORK_MESSAGE);
     }
+    if (res.status === 401 && retry && (await refreshAccess().catch(() => false))) return send(method, path, body, false);
+    return res;
+  }
+
+  /** Error del backend ({ code, detail }, ver backend/config/errors.py) con un texto claro si no trae detalle. */
+  async function failure(res: Response, fallback: string): Promise<DomainError> {
+    const err = (await res.json().catch(() => ({}))) as { code?: string; detail?: string };
+    const detail = err.detail ?? (res.status >= 500 ? SERVER_MESSAGE : fallback);
+    // Un 404 sin código propio es "no existe" (backends anteriores respondían code "ERROR"):
+    // las páginas lo tratan distinto de un fallo de red o del servidor.
+    const generic = !err.code || err.code === 'ERROR';
+    const code = res.status === 404 && generic ? 'NOT_FOUND' : err.code ?? `HTTP_${res.status}`;
+    return new DomainError(code, detail);
+  }
+
+  async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const res = await send(method, path, body);
+    if (res.status === 204) return undefined as T;
+    if (!res.ok) throw await failure(res, 'No pudimos completar la acción. Intenta de nuevo.');
+    const data = await res.json().catch(() => ({}));
     return mapKeys(data, camel) as T;
+  }
+
+  /** Archivo binario (por ejemplo, una evidencia de pago). Va con el token: no es un enlace público. */
+  async function blob(path: string): Promise<Blob> {
+    const res = await send('GET', path);
+    if (!res.ok) throw await failure(res, 'No pudimos descargar el archivo.');
+    return res.blob();
   }
 
   return {
@@ -66,8 +98,9 @@ export function createHttpClient(baseUrl: string) {
     post: <T,>(p: string, b?: unknown) => request<T>('POST', p, b),
     patch: <T,>(p: string, b?: unknown) => request<T>('PATCH', p, b),
     put: <T,>(p: string, b?: unknown) => request<T>('PUT', p, b),
-    del: <T,>(p: string) => request<T>('DELETE', p),
+    delete: <T,>(p: string) => request<T>('DELETE', p),
+    /** Envía un formulario multipart (archivos). */
+    upload: <T,>(p: string, form: FormData) => request<T>('POST', p, form),
+    blob,
   };
 }
-
-export type HttpClient = ReturnType<typeof createHttpClient>;

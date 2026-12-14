@@ -25,7 +25,7 @@ class CacheTestCase(APITestCase):
         self.programacion = Subject.objects.create(category=self.category, name='Programación')
         self.learner = self.account('ana', 'Ana Pérez')
         self.tutor = self.account('beto', 'Beto Ruiz')
-        tp = TutorProfile.objects.create(account=self.tutor, bio='Monitor de cálculo.', active=True)
+        tp = TutorProfile.objects.create(approval_status='APPROVED', account=self.tutor, bio='Monitor de cálculo.', active=True)
         tp.subjects.set([self.calculo])
         self.start = timezone.now() + timedelta(days=2)
 
@@ -52,7 +52,7 @@ class CacheTestCase(APITestCase):
     def make_post(self, **extra):
         start = self.start + timedelta(hours=extra.pop('hours', 0))
         data = {'author': self.learner, 'type': Post.Type.REQUEST, 'subject': self.calculo,
-                'title': 'Integrales por partes', 'modality': Post.Modality.VIRTUAL, 'price': 20000,
+                'title': 'Integrales por partes', 'modality': Post.Modality.VIRTUAL, 'price': 0,
                 'starts_at': start, 'ends_at': start + timedelta(hours=1), **extra}
         return Post.objects.create(**data)
 
@@ -71,6 +71,16 @@ class CatalogCacheTests(CacheTestCase):
         self.anonymous().get('/api/categories/')
         with self.no_content_queries():
             self.assertEqual(self.anonymous().get('/api/categories/').data[0]['name'], 'Académico')
+
+    def test_catalog_cache_is_invalidated_after_model_change(self):
+        from catalog.models import Category
+
+        first = self.anonymous().get('/api/categories/').data
+        cat = Category.objects.get(pk=first[0]['id'])
+        cat.name = 'Actualizado'
+        cat.save(update_fields=['name'])
+        second = self.anonymous().get('/api/categories/').data
+        self.assertEqual(second[0]['name'], 'Actualizado')
 
 
 class PublicListCacheTests(CacheTestCase):
@@ -115,7 +125,7 @@ class InvalidationTests(CacheTestCase):
     def test_creating_a_post_invalidates_the_board(self):
         self.assertEqual(self.anonymous().get('/api/posts/').data, [])
         body = {'type': 'REQUEST', 'subject_id': self.calculo.pk, 'title': 'Derivadas implícitas',
-                'modality': 'VIRTUAL', 'price': 20000, 'capacity': 1,
+                'modality': 'VIRTUAL', 'price': 15000, 'capacity': 1,
                 'starts_at': self.start.isoformat(), 'ends_at': (self.start + timedelta(hours=1)).isoformat()}
         self.as_user(self.learner).post('/api/posts/', body, format='json')
         self.assertEqual(len(self.anonymous().get('/api/posts/').data), 1)

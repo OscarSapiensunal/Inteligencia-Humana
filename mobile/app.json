@@ -1,0 +1,40 @@
+{
+  "expo": {
+    "name": "Inteligencia Humana",
+    "slug": "inteligencia-humana",
+    "version": "1.0.0",
+    "scheme": "inteligencia-humana",
+    "orientation": "default",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "bundleIdentifier": "co.edu.unal.inteligenciahumana",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "co.edu.unal.inteligenciahumana",
+      "predictiveBackGestureEnabled": true,
+      "versionCode": 1
+    },
+    "web": {
+      "output": "single",
+      "bundler": "metro",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store"
+    ],
+    "icon": "./assets/icon.png",
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "024fc05a-7784-465b-93c0-cd97d424257b"
+      }
+    },
+    "owner": "nibydev"
+  }
+}

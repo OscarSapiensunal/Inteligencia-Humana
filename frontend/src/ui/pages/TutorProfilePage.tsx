@@ -4,14 +4,20 @@ import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction, useAsync } from '@/application/useAsync';
 import { useCatalog } from '@/application/useCatalog';
-import { validateDirectRequest, type DirectRequestDraft, type DraftErrors } from '@/domain/rules';
+import {
+  PRICE_MAX, PRICE_MIN, formatPesosLimit, isNotFound, validateDirectRequest, type DirectRequestDraft, type DraftErrors,
+} from '@/domain/rules';
 import type { AvailabilitySlot, TutorCard } from '@/domain/types';
 import { Avatar, Button, ButtonLink, Notice, Segmented, SelectField, TextArea, TextField } from '@/ui/components/controls';
-import { academicLine, formatDay, formatRange, tutoringsDone } from '@/ui/lib/format';
+import { FollowButton } from '@/ui/components/FollowButton';
+import { LoadError } from '@/ui/components/LoadError';
+import { RatingSummary } from '@/ui/components/Rating';
+import { TutorReviewsList } from '@/ui/components/TutorReviewsList';
+import { academicLine, formatSlot, tutoringsDone } from '@/ui/lib/format';
 import s from './TutorProfilePage.module.css';
 
-const localDate = (iso: string) => new Date(iso).toLocaleDateString('en-CA');
-const localTime = (iso: string) => new Date(iso).toTimeString().slice(0, 5);
+/** Fecha local yyyy-mm-dd. */
+const localDate = (d: Date) => d.toLocaleDateString('en-CA');
 
 /** HU-07: perfil público del tutor. HU-08: pedirle una tutoría en una de sus franjas. */
 export function TutorProfilePage() {
@@ -21,7 +27,7 @@ export function TutorProfilePage() {
   const { account } = useSession();
   const tutor = useAsync(() => profiles.publicAccount(id), [profiles, id]);
 
-  if (tutor.error) {
+  if (tutor.error && isNotFound(tutor.error)) {
     return (
       <div className={`container ${s.page}`}>
         <h1 className={s.title}>No encontramos a este tutor.</h1>
@@ -29,12 +35,21 @@ export function TutorProfilePage() {
       </div>
     );
   }
+  if (tutor.error) {
+    return (
+      <div className="container">
+        <LoadError level={1} title="No pudimos cargar este perfil." error={tutor.error}
+          onRetry={tutor.reload} retrying={tutor.loading}>
+          <ButtonLink to="/tutores" tone="ghost">Ver todos los tutores</ButtonLink>
+        </LoadError>
+      </div>
+    );
+  }
   if (!tutor.data) return <div className="container"><p className={s.loading}>Cargando perfil…</p></div>;
 
   const t = tutor.data;
   const profile = t.tutorProfile?.active ? t.tutorProfile : undefined;
-  const now = Date.now();
-  const slots = profile?.availability.filter((x) => new Date(x.endsAt).getTime() > now) ?? [];
+  const slots = profile?.availability ?? [];
   const isMe = account?.id === t.id;
 
   return (
@@ -49,6 +64,8 @@ export function TutorProfilePage() {
               {t.faculty ? <p className={s.muted}>Facultad de {t.faculty}</p> : null}
               {academicLine(t.program, t.semester) ? <p className={s.muted}>{academicLine(t.program, t.semester)}</p> : null}
               <p className={s.muted}>{tutoringsDone(t.completedTutorings)}</p>
+              <p><RatingSummary avg={t.ratingAvg} count={t.ratingCount} /></p>
+              {account && !isMe && profile ? <FollowButton tutorId={t.id} name={t.fullName} /> : null}
             </div>
           </header>
 
@@ -60,11 +77,13 @@ export function TutorProfilePage() {
                 {profile.subjectIds.map((sid) => <li key={sid}>{subjects.find((x) => x.id === sid)?.name}</li>)}
               </ul>
               <h2 className={s.h2}>Disponibilidad</h2>
-              {slots.length === 0 ? <p className={s.muted}>No tiene franjas próximas publicadas.</p> : (
+              {slots.length === 0 ? <p className={s.muted}>No tiene franjas publicadas.</p> : (
                 <ul className={s.slots}>
-                  {slots.map((x) => <li key={x.id}>{formatDay(x.startsAt)}, {formatRange(x.startsAt, x.endsAt)}</li>)}
+                  {slots.map((x) => <li key={x.id}>{formatSlot(x)}</li>)}
                 </ul>
               )}
+              <h2 className={s.h2}>Reseñas</h2>
+              <TutorReviewsList tutorId={t.id} />
             </>
           )}
         </section>
@@ -133,8 +152,11 @@ function RequestForm({ tutor, slots }: { tutor: TutorCard; slots: AvailabilitySl
       <p className={s.muted}>{first} recibirá la solicitud y podrá aceptarla o rechazarla.</p>
 
       <SelectField label="Franja" value={slotId} onChange={(e) => pickSlot(e.target.value)}>
-        {slots.map((x) => <option key={x.id} value={x.id}>{formatDay(x.startsAt)}, {formatRange(x.startsAt, x.endsAt)}</option>)}
+        {slots.map((x) => <option key={x.id} value={x.id}>{formatSlot(x)}</option>)}
       </SelectField>
+      <TextField label="Fecha" type="date" value={draft.date} error={show('date')}
+        hint="Debe caer en el día de la franja elegida."
+        onChange={(e) => set('date', e.target.value)} />
       <div className={s.two}>
         <TextField label="Desde" type="time" value={draft.startTime} error={show('startTime')}
           onChange={(e) => set('startTime', e.target.value)} />
@@ -157,9 +179,22 @@ function RequestForm({ tutor, slots }: { tutor: TutorCard; slots: AvailabilitySl
         <TextField label="Lugar" value={draft.place} error={show('place')} maxLength={150}
           placeholder="Edificio, salón o punto de encuentro" onChange={(e) => set('place', e.target.value)} />
       ) : null}
-      <TextField label="Pago total de la sesión (COP)" type="number" inputMode="numeric" min={0} step={1000}
-        value={draft.price} error={show('price')}
-        onChange={(e) => set('price', e.target.value === '' ? 0 : Math.round(Number(e.target.value)))} />
+      <label className={s.freeRow}>
+        <input
+          type="checkbox"
+          checked={draft.price === 0}
+          onChange={(e) => set('price', e.target.checked ? 0 : PRICE_MIN)}
+        />
+        Tutoría gratuita (sin pago en Wompi)
+      </label>
+      {draft.price === 0 ? (
+        <p className={s.muted}>Al aceptar, la tutoría queda agendada sin pasar por el pago en línea.</p>
+      ) : (
+        <TextField label="Pago total de la sesión (COP)" type="number" inputMode="numeric" min={PRICE_MIN} max={PRICE_MAX} step={1000}
+          hint={`Gratis ($0) o entre ${formatPesosLimit(PRICE_MIN)} y ${formatPesosLimit(PRICE_MAX)} COP.`}
+          value={draft.price} error={show('price')}
+          onChange={(e) => set('price', e.target.value === '' ? PRICE_MIN : Math.round(Number(e.target.value)))} />
+      )}
 
       {send.error ? <Notice tone="error">{send.error}</Notice> : null}
       <Button type="submit" tone="primary" block disabled={send.pending}>
@@ -169,12 +204,23 @@ function RequestForm({ tutor, slots }: { tutor: TutorCard; slots: AvailabilitySl
   );
 }
 
+/** Próximo día (hoy incluido) que cae en la franja semanal. Las de todos los días empiezan hoy. */
+function nextDateFor(weekday: number | null, from = new Date()): string {
+  const offset = weekday === null ? 0 : (weekday - ((from.getDay() + 6) % 7) + 7) % 7;
+  return localDate(new Date(from.getFullYear(), from.getMonth(), from.getDate() + offset));
+}
+
+/** Una hora desde el inicio, sin pasar del fin de la franja. */
+function plusHour(hhmm: string, limit: string): string {
+  const [h = 0, m = 0] = hhmm.split(':').map(Number);
+  const next = `${String(Math.min(h + 1, 23)).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  return next > limit ? limit : next;
+}
+
 function fromSlot(slot: AvailabilitySlot | undefined, subjectId = ''): DirectRequestDraft {
-  const start = slot ? localTime(slot.startsAt) : '14:00';
-  const oneHourLater = slot ? localTime(new Date(Math.min(
-    new Date(slot.startsAt).getTime() + 3600000, new Date(slot.endsAt).getTime())).toISOString()) : '15:00';
+  if (!slot) return { subjectId, title: '', description: '', modality: 'VIRTUAL', place: '', price: PRICE_MIN, date: '', startTime: '14:00', endTime: '15:00' };
   return {
-    subjectId, title: '', description: '', modality: 'VIRTUAL', place: '', price: 0,
-    date: slot ? localDate(slot.startsAt) : '', startTime: start, endTime: oneHourLater,
+    subjectId, title: '', description: '', modality: 'VIRTUAL', place: '', price: PRICE_MIN,
+    date: nextDateFor(slot.weekday), startTime: slot.startTime, endTime: plusHour(slot.startTime, slot.endTime),
   };
 }

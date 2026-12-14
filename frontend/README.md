@@ -12,7 +12,7 @@ npm run build      # chequeo de tipos + build de producción
 ```
 
 Sin `VITE_API_URL` el front usa un **repositorio en memoria** con datos de ejemplo (persisten en
-`localStorage`). En la pantalla de ingreso hay un botón "Entrar como Valeria (demo)".
+`localStorage`). En la pantalla de ingreso escribe un correo `@unal.edu.co` (por ejemplo `vrojas@unal.edu.co`, la cuenta de ejemplo).
 Para reiniciar los datos: borra la clave `ih-mock-db-v1` del localStorage.
 
 Para el ingreso con Google y Google Calendar define también `VITE_GOOGLE_CLIENT_ID`
@@ -22,11 +22,11 @@ y la agenda ofrece un enlace prellenado de Google Calendar y un archivo `.ics`.
 Cuando el backend Django esté listo, copia `.env.example` a `.env` y define
 `VITE_API_URL=http://localhost:8000/api`.
 
+Pruebas E2E (Playwright, contra la API local con datos de `seed_demo`): `npm run test:e2e`. Ver [e2e/README.md](e2e/README.md).
+
 ## Versión publicada
 
-https://camilog3.github.io/Inteligencia-Humana/ — se actualiza sola con cada push que toque
-`frontend/` (flujo `.github/workflows/deploy-pages.yml`). Usa los datos de ejemplo: cada visitante
-tiene su propia copia en su navegador.
+El frontend se publica en Vercel desde la rama `production`. Ver [docs/DESPLIEGUE-VPS.md](../docs/DESPLIEGUE-VPS.md#3-frontend-en-vercel).
 
 ## Flujo funcional
 
@@ -47,17 +47,25 @@ La Nacional usa Google Workspace, así que **no hay contraseñas propias**: se e
 oficial "Continuar con Google", limitado a cuentas `@unal.edu.co`. La primera vez se pide el
 consentimiento de la Ley 1581 y los intereses (`/registro`).
 
-En **Mis tutorías**, cada tutoría agendada tiene "Agregar a Google Calendar": crea el evento en el
-calendario de quien hace clic e **invita a los demás participantes** (al tutor o a los aprendices),
-así la tutoría aparece en el calendario de todos. Si es virtual, se crea con enlace de Meet.
-El id del evento se deriva de la tutoría, así que no se duplica si ambos lo agregan.
-Al cancelar la tutoría se borra el evento y Google avisa a los invitados.
+En **Mis tutorías**, cada tutoría agendada tiene "Agregar a Google Calendar": crea el evento en un
+calendario secundario llamado **Tutorias** de la cuenta de quien hace clic (tutor o estudiante) e
+**invita a los demás participantes**. Si es virtual, se crea con enlace de Meet. Recordatorios popup 24 h y 1 h antes.
+
+- El calendario se busca por nombre antes de crearlo y su id se guarda por cuenta en el navegador
+  (`ih-calendar-tutorias-v1`); si se pierde, se vuelve a encontrar por nombre. Solo se crea si no existe.
+- El id del evento se deriva de la tutoría, así que resincronizar lo actualiza en vez de duplicarlo.
+- Lo que la versión anterior dejó en el calendario principal se **mueve** a Tutorias la primera vez que se sincroniza.
+- Quien recibe una invitación de la otra persona conserva esa invitación en su calendario principal (Google la
+  pone ahí) y además recibe su copia en Tutorias, sin invitados nuevos, para no devolverle la invitación al organizador.
+- Al cancelar la tutoría se borra el evento de Tutorias y Google avisa a los invitados.
+- Lógica y pruebas: `src/infrastructure/google/tutoriasCalendar.ts` y `npm test`.
 
 ### Configurarlo (una vez, lo hace quien administre el proyecto en Google Cloud)
 
 1. En [console.cloud.google.com](https://console.cloud.google.com) crea un proyecto y habilita **Google Calendar API**.
 2. *Pantalla de consentimiento de OAuth*: tipo **Externo**, en modo *Prueba*, y agrega como usuarios de prueba
-   los correos del equipo. Permiso (scope): `.../auth/calendar.events`.
+   los correos del equipo. Permisos (scopes): `.../auth/calendar.events`, `.../auth/calendar.app.created`
+   (crear el calendario Tutorias) y `.../auth/calendar.calendarlist.readonly` (buscarlo por nombre).
 3. *Credenciales → Crear ID de cliente OAuth → Aplicación web*. Orígenes de JavaScript autorizados:
    `http://localhost:5173` y `https://camilog3.github.io`.
 4. Copia el ID de cliente (termina en `.apps.googleusercontent.com`; es público, no es un secreto):
@@ -85,6 +93,7 @@ src/
 ├── domain/            Reglas puras. No conoce React ni HTTP.
 │   ├── types.ts       Entidades (espejo del modelo relacional, en camelCase)
 │   ├── rules.ts       BR-03/04/05 (validación), BR-06/08 (canRespond), BR-10 (overlaps), franjas del tutor
+│   ├── search.ts      Búsqueda sin tildes ni mayúsculas, palabra por palabra
 │   ├── calendar.ts    Cómo se ve una tutoría como evento de calendario
 │   └── ports.ts       Interfaces de repositorios y servicios (Google) que la UI consume
 ├── application/       Casos de uso para React: contextos e hooks
@@ -92,15 +101,16 @@ src/
 │   ├── SessionContext.tsx        Cuenta actual, login, registro
 │   └── useAsync.ts / useCatalog.ts / usePendingCount.ts (aviso de pendientes, HU-09)
 ├── infrastructure/    Implementaciones de los puertos
-│   ├── mock/          En memoria + datos semilla (desarrollo sin backend)
+│   ├── mock/          En memoria + datos semilla (desarrollo sin backend). mockContext.ts guarda el estado; un archivo por puerto
 │   ├── http/          Cliente REST para Django (JWT, snake_case ↔ camelCase)
 │   ├── google/        Google Identity Services (ingreso) y Calendar API
+│   ├── calendar/      Calendario apagado (datos de ejemplo: no se toca Google)
 │   └── container.ts   Raíz de composición: elige mock o http
 └── ui/                Presentación
     ├── styles/        tokens.css (color, tipo, espacio) + global.css
     ├── components/    Flyer, TearTabs, controles de formulario
     ├── layout/        AppLayout, RequireAuth
-    └── pages/         Una carpeta lógica por pantalla
+    └── pages/         Una pantalla por archivo; PostDetailPage tiene sus paneles en pages/postDetail/
 ```
 
 Regla de dependencias: `ui → application → domain ← infrastructure`.

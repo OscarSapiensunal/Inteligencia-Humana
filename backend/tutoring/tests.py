@@ -7,7 +7,8 @@ from datetime import timedelta
 from django.utils import timezone
 from rest_framework.test import APITestCase
 
-from accounts.models import Account, AvailabilitySlot, TutorProfile
+from accounts.availability import slot_for
+from accounts.models import Account, TutorProfile
 from catalog.models import Category, Subject
 
 from .models import Post, TutoringSession
@@ -17,7 +18,7 @@ def make_account(user: str, tutor_of: list[Subject] | None = None) -> Account:
     email = f'{user}@unal.edu.co'
     a = Account.objects.create(username=email, email=email, full_name=user.title())
     if tutor_of is not None:
-        tp = TutorProfile.objects.create(account=a, active=True)
+        tp = TutorProfile.objects.create(approval_status='APPROVED', account=a, active=True)
         tp.subjects.set(tutor_of)
     return a
 
@@ -28,7 +29,7 @@ class TutoringFlowTests(APITestCase):
         self.learner = make_account('ana')
         self.tutor = make_account('beto', tutor_of=[self.subject])
         self.tutor2 = make_account('caro', tutor_of=[self.subject])
-        self.start = (timezone.now() + timedelta(days=2)).replace(microsecond=0)
+        self.start = (timezone.now() + timedelta(days=2)).replace(hour=10, minute=0, second=0, microsecond=0)
 
     def as_user(self, account):
         self.client.force_authenticate(account)
@@ -36,7 +37,7 @@ class TutoringFlowTests(APITestCase):
 
     def publish(self, author, **extra):
         body = {'type': 'REQUEST', 'subject_id': self.subject.pk, 'title': 'Integrales por partes',
-                'modality': 'VIRTUAL', 'price': 30000, 'capacity': 1,
+                'modality': 'VIRTUAL', 'price': 0, 'capacity': 1,
                 'starts_at': self.start.isoformat(), 'ends_at': (self.start + timedelta(hours=2)).isoformat(), **extra}
         return self.as_user(author).post('/api/posts/', body, format='json')
 
@@ -112,11 +113,9 @@ class TutoringFlowTests(APITestCase):
         self.assertEqual(TutoringSession.objects.get(post_id=offer).participants.filter(account=self.tutor).count(), 1)
 
     def test_direct_request_accept_and_reject(self):  # HU-08, HU-10
-        AvailabilitySlot.objects.create(tutor_profile=self.tutor.tutor_profile,
-                                        starts_at=self.start - timedelta(hours=1),
-                                        ends_at=self.start + timedelta(hours=4))
+        slot_for(self.tutor.tutor_profile, self.start, self.start + timedelta(hours=1)).save()
         body = {'subject_id': self.subject.pk, 'title': 'Repaso de derivadas', 'modality': 'VIRTUAL',
-                'price': 20000, 'starts_at': self.start.isoformat(),
+                'price': 0, 'starts_at': self.start.isoformat(),
                 'ends_at': (self.start + timedelta(hours=1)).isoformat()}
         r = self.as_user(self.learner).post(f'/api/tutors/{self.tutor.pk}/requests/', body, format='json')
         self.assertEqual(r.status_code, 201)

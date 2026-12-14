@@ -14,7 +14,7 @@ Si un comando es distinto en Windows, aparece aparte.
 |---|---|---|
 | Git | Descargar y subir el código | https://git-scm.com/downloads |
 | Python 3.12 o superior | Correr Django | https://www.python.org/downloads/ (en Windows marca "Add python.exe to PATH") |
-| Node.js 20 o superior | Correr React | https://nodejs.org (versión LTS) |
+| Node.js 20.19 o superior (o 22.12+) | Correr React | https://nodejs.org (versión LTS) |
 | Docker Desktop | Levantar MySQL sin instalarlo a mano | https://www.docker.com/products/docker-desktop/ |
 
 Comprueba que quedaron instalados:
@@ -123,7 +123,7 @@ copy .env.example .env
 python manage.py migrate
 ```
 
-**3.5 Cargar datos de ejemplo** (materias, 12 cuentas `demo.*@unal.edu.co` y 19 publicaciones de ejemplo):
+**3.5 Cargar datos de ejemplo** (materias, 40 cuentas `demo.*@unal.edu.co` y 80 publicaciones de ejemplo con tutorías, reseñas y pagos):
 
 ```bash
 python manage.py seed_demo
@@ -311,6 +311,7 @@ backend/
   tutoring/    Publicaciones, postulaciones, tutorías
                services.py → las reglas de negocio (BR-03 a BR-10)
                tests.py    → pruebas de esas reglas
+               demo_data.py, management/commands/seed_demo.py y _demo_scenarios.py → datos de ejemplo
 ```
 
 Rutas principales (todas bajo `/api/`):

@@ -1,0 +1,16 @@
+[Unit]
+Description=Inteligencia Humana: respaldo diario de la base de datos (pg_dump)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+# Carpeta del backend en el VPS. Si la instalaste en otra ruta, cámbiala aquí y en las líneas ExecStart.
+Environment=IH_DIR=/opt/inteligencia-humana/backend
+Environment=COMPOSE_PROJECT=inteligencia-humana
+Environment="COMPOSE_FILES=docker-compose.prod.yml docker-compose.override.yml"
+ExecStart=/usr/local/lib/ih/backup.sh
+TimeoutStartSec=10min
+# El comando no necesita más que hablar con Docker.
+NoNewPrivileges=true
+PrivateTmp=true
