@@ -23,6 +23,10 @@ En **Publicar** y en la **solicitud directa a un tutor** hay una casilla «Tutor
 
 `python manage.py seed_demo` incluye ofertas gratuitas de ejemplo (`Tutoría gratuita de prueba (demo)`).
 
+Para verificar Google Calendar, el seed también publica dos ofertas gratuitas abiertas y sin inscritos de la
+tutora Valeria Rojas (`Tutoría gratuita de prueba: sincronización con Calendar`): mañana a las 19:00 y pasado
+mañana a las 18:00 (hora de Bogotá), de una hora cada una. Correr `seed_demo` de nuevo no las duplica.
+
 ## Tutorías de prueba en producción
 
 Comando de gestión (el tutor debe existir y tener perfil de tutor activo; la materia debe existir en el catálogo):

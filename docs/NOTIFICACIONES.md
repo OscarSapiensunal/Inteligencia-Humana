@@ -4,7 +4,7 @@ La app `backend/notifications` manda correos al tutor y a los estudiantes de cad
 
 | Correo | Cuándo sale |
 |---|---|
-| Confirmación | Al agendar (aceptar una postulación o solicitud directa, o tomar un cupo) |
+| Confirmación | Al agendar (aceptar una postulación o solicitud directa, o tomar un cupo; con pago, cuando Wompi lo aprueba). Un solo correo por inscripción. Incluye el precio (gratuita o en COP). No sale si la inscripción no está confirmada (pago pendiente, lista de espera, postulación sin aceptar) |
 | Recordatorio 24 h | 24 horas antes del inicio |
 | Recordatorio 1 h | 1 hora antes del inicio |
 | Cancelación | Al cancelar la tutoría o retirar la publicación. Quien entrega su cupo recibe el aviso solo él |

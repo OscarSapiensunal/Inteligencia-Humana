@@ -39,6 +39,10 @@ class Account(AbstractUser):
     is_local_admin = models.BooleanField(
         default=False,
         help_text='Administrador con usuario y contraseña propios (no entra con Google). Se crea con create_local_admin.')
+    is_local_demo = models.BooleanField(
+        default=False,
+        help_text='Cuenta de prueba con usuario y contraseña, sin privilegios de administración. '
+                  'Se crea con create_demo_account.')
 
     class Meta:
         verbose_name = 'cuenta'
@@ -125,6 +129,7 @@ class AdminAuditLog(models.Model):
 
     class Action(models.TextChoices):
         LOCAL_LOGIN = 'LOCAL_LOGIN', 'Ingreso de administrador'
+        DEMO_LOGIN = 'DEMO_LOGIN', 'Ingreso de cuenta de prueba'
         TUTOR_APPROVED = 'TUTOR_APPROVED', 'Aprobó un tutor'
         TUTOR_REJECTED = 'TUTOR_REJECTED', 'Rechazó un tutor'
         SYNTHETIC_ENABLED = 'SYNTHETIC_ENABLED', 'Activó los datos de prueba'
