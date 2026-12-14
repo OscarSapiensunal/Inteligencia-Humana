@@ -1,12 +1,8 @@
-export const colors = {
-  primary: '#1D4E89',
-  background: '#F4F6FA',
-  card: '#FFFFFF',
-  text: '#1B1F24',
-  muted: '#5F6B7A',
-  danger: '#B3261E',
-  border: '#DDE3EA',
-  onPrimary: '#FFFFFF',
-} as const;
+export const c = {
+  wall: '#ebf1f6', shade: '#dbe5ee', paper: '#fff', grid: '#dcebf6',
+  ink: '#151a4d', soft: '#4a5273', pen: '#1f4fa8', strong: '#173c82',
+  accent: '#3fb3d4', light: '#dff2f8', pin: '#f6c03e', line: '#c7cbd6',
+  danger: '#a92a24', error: '#fff1ef', ok: '#1f6b48', success: '#e9f5eb',
+};
 
-export const spacing = { xs: 4, sm: 8, md: 12, lg: 16, xl: 24 } as const;
+export const font = { regular: 'IHTexto', medium: 'IHEtiqueta', bold: 'IHEtiqueta', display: 'IHTitular' };

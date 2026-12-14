@@ -1,4 +1,7 @@
 {
+  "cli": {
+    "appVersionSource": "local"
+  },
   "build": {
     "development": {
       "developmentClient": true,
@@ -6,13 +9,30 @@
     },
     "preview": {
       "distribution": "internal",
+      "environment": "preview",
+      "developmentClient": false,
+      "credentialsSource": "local",
       "android": {
         "buildType": "apk"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.129.213.100.174.sslip.io/api",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "936635710364-lnr8vur40t0gnpkfp0hhjllp65ab3j7b.apps.googleusercontent.com",
+        "EXPO_PUBLIC_EMAIL_LOGIN": "false",
+        "IH_ALLOW_LOCAL_HTTP": "false"
       }
     },
     "production": {
       "android": {
-        "buildType": "app-bundle"
+        "buildType": "app-bundle",
+        "credentialsSource": "local"
+      },
+      "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://api.129.213.100.174.sslip.io/api",
+        "EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID": "936635710364-lnr8vur40t0gnpkfp0hhjllp65ab3j7b.apps.googleusercontent.com",
+        "EXPO_PUBLIC_EMAIL_LOGIN": "false",
+        "IH_ALLOW_LOCAL_HTTP": "false"
       }
     }
   }
