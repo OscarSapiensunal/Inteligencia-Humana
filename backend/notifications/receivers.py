@@ -56,7 +56,7 @@ def inbox_sessions_cancelled(sender, session_ids, actor_id=None, exit_account_id
 @receiver(signals.learner_left)
 @_isolated
 def on_learner_left(sender, session_id, account_id, **kwargs):
-    services.notify_cancelled(session_id, [account_id])  # solo a quien entregó el cupo: la tutoría sigue para los demás
+    services.notify_seat_left(session_id, account_id)  # a quien entregó y al tutor: la tutoría sigue para los demás
 
 
 @receiver(signals.learner_left)
