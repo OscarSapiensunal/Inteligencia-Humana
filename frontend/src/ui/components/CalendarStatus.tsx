@@ -11,7 +11,9 @@ export function CalendarStatus({ session, autoPending = false }: { session: Sess
   const { calendar } = useRepositories();
   const { account } = useSession();
   const email = account?.institutionalEmail ?? '';
-  const link = calendar.syncedLink(session.id, email);
+  const rawLink = calendar.syncedLink(session.id, email);
+  // El evento vive en la cuenta UNAL: sin authuser, Google abre la cuenta predeterminada y no lo encuentra.
+  const link = rawLink && email ? `${rawLink}${rawLink.includes('?') ? '&' : '?'}authuser=${encodeURIComponent(email)}` : rawLink;
   const { broken } = useCalendarCredential(email);
 
   if (!calendar.enabled) {
