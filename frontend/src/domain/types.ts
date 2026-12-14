@@ -191,6 +191,11 @@ export interface PostView extends Post {
   category: Category;
   responseCount: number;
   acceptedCount: number;
+  /**
+   * Solo en la vista del autor: hay inscritos o pagos. Con ellos, el precio, el horario y el cupo quedan bloqueados
+   * (issue #93, punto 6). Sin la marca se trata como sin inscritos, pero el servidor vuelve a revisar.
+   */
+  hasEnrollments?: boolean;
 }
 
 export interface PostResponseView extends PostResponse {
@@ -223,6 +228,39 @@ export interface SessionView extends TutoringSession {
   myAttendance?: boolean | null;
   /** HU-21: hasta cuándo se puede responder por la asistencia (se abre a la hora de inicio). */
   attendanceClosesAt?: ISODateTime;
+  /** Marcas «no asistió» que me pusieron en esta tutoría, con su apelación (issue #93, punto 2). */
+  myAbsenceAppeals?: AbsenceAppeal[];
+}
+
+/** Estado de una apelación: en revisión, mantenida por el administrador o retirada. */
+export type AppealStatus = 'PENDING' | 'UPHELD' | 'REVOKED';
+
+/** Una marca «no asistió» que me pusieron, y lo que puedo hacer con ella. */
+export interface AbsenceAppeal {
+  reportId: ID;
+  /** null si todavía no la apelé. */
+  appealStatus: AppealStatus | null;
+  appealText: string;
+  canAppeal: boolean;
+  appealClosesAt: ISODateTime;
+}
+
+/** Apelación de una marca «no asistió», tal como la ve el administrador. */
+export interface AdminAttendanceAppeal {
+  id: ID;
+  status: AppealStatus;
+  text: string;
+  createdAt: ISODateTime;
+  sessionId: ID;
+  postTitle: string;
+  subject: string;
+  startsAt: ISODateTime;
+  reporterName: string;
+  attendeeName: string;
+  markedAt: ISODateTime;
+  resolvedAt: ISODateTime | null;
+  resolvedBy: string | null;
+  resolutionNote: string;
 }
 
 /** RF-34: inasistencias recientes y hasta cuándo no se pueden agendar tutorías nuevas (null: se puede). */
@@ -390,6 +428,8 @@ export interface CheckoutLink {
 export interface TutorReview {
   /** Id de la cuenta. */
   id: ID;
+  /** Solo en la respuesta de rechazar: tutorías futuras canceladas (issue #93, punto 3). */
+  cancelledSessions?: number;
   fullName: string;
   institutionalEmail: string;
   faculty?: string;
@@ -412,6 +452,8 @@ export interface AdminAccount {
   /** Rol activo: LEARNER o TUTOR. */
   role: string;
   isActive: boolean;
+  /** Solo en la respuesta de desactivar: cuántas tutorías futuras se cancelaron (issue #93, punto 1). */
+  cancelledSessions?: number;
   /** Cuentas de administración: no se pueden desactivar. */
   protected: boolean;
   tutorStatus: TutorApproval | null;

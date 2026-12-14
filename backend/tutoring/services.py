@@ -103,6 +103,67 @@ def create_post(author: Account, data: dict) -> Post:
     return Post.objects.create(author=author, **data)
 
 
+# Issue #93, punto 6. Qué se puede cambiar de una publicación (frontend: domain/postEdit.ts, mismos nombres).
+# Título, descripción, lugar y materia: siempre. Precio, horario y cupo: solo si nadie se inscribió ni pagó.
+# El tipo y la modalidad no se cambian nunca.
+EDIT_ALWAYS = ('subject', 'title', 'description', 'place')
+EDIT_WITHOUT_ENROLLMENTS = ('price', 'starts_at', 'ends_at', 'capacity')
+EDIT_LABELS = {'price': 'el precio', 'starts_at': 'la fecha y hora de inicio', 'ends_at': 'la hora de fin',
+               'capacity': 'el cupo'}
+
+
+def has_enrollments(post: Post) -> bool:
+    """Hay inscritos o pagos: alguien tiene un cupo, una tutoría agendada o un pago (aprobado o en curso)."""
+    return (post.responses.filter(status__in=[PENDING, ACCEPTED]).exists()
+            or post.sessions.filter(status__in=[TutoringSession.Status.SCHEDULED, TutoringSession.Status.COMPLETED]).exists()
+            or post.payments.exists())
+
+
+@invalidates_public
+@transaction.atomic
+def update_post(actor: Account, post_id: int, changes: dict) -> Post:
+    """Edita una publicación con las reglas de `EDIT_*`. `changes` solo trae los campos que se quieren cambiar."""
+    post = Post.objects.select_for_update().select_related('subject').get(pk=post_id)
+    if post.author_id != actor.pk:
+        raise DomainError('FORBIDDEN', 'Solo quien publicó puede editarla.', status.HTTP_403_FORBIDDEN)
+    if post.status not in (Post.Status.OPEN, Post.Status.FULL):
+        raise DomainError('STATE', 'Esta publicación ya no se puede editar.', status.HTTP_409_CONFLICT)
+    now = timezone.now()
+    if post.starts_at <= now:
+        raise DomainError('STATE', 'La clase ya empezó: no se puede editar.', status.HTTP_409_CONFLICT)
+    if post.starts_at - now < CANCEL_DEADLINE:
+        raise DomainError('EDIT_CLOSED', 'Con menos de 15 minutos para el inicio ya no se puede editar.',
+                          status.HTTP_409_CONFLICT)
+
+    if post.type == Post.Type.REQUEST:
+        changes = {k: v for k, v in changes.items() if k != 'capacity'}  # una solicitud siempre es para una persona
+    locked = [f for f in EDIT_WITHOUT_ENROLLMENTS if f in changes and changes[f] != getattr(post, f)]
+    if locked and has_enrollments(post):
+        names = ', '.join(EDIT_LABELS[f] for f in locked)
+        raise DomainError(
+            'LOCKED',
+            f'Ya hay inscritos o pagos en esta publicación, así que no se puede cambiar {names}. '
+            'Sí puedes cambiar el título, la descripción, el lugar y la materia. Para cambiar el horario, el precio '
+            'o el cupo, retírala y publícala de nuevo; los pagos se revisan con la administración.',
+            status.HTTP_409_CONFLICT)
+
+    merged = {'type': post.type, 'modality': post.modality, 'subject': post.subject, 'title': post.title,
+              'description': post.description, 'place': post.place, 'price': post.price, 'capacity': post.capacity,
+              'starts_at': post.starts_at, 'ends_at': post.ends_at, **changes}
+    if merged['modality'] == Post.Modality.VIRTUAL:
+        merged['place'] = ''
+    validate_post(merged)
+    if any(f in changes and changes[f] != getattr(post, f) for f in ('price', 'capacity')):
+        check_publish_limits(merged['price'], merged['capacity'])  # solo al cambiar precio o cupo
+    for field in (*EDIT_ALWAYS, *EDIT_WITHOUT_ENROLLMENTS):
+        if field in changes:
+            setattr(post, field, merged[field])
+    if merged['modality'] == Post.Modality.VIRTUAL:
+        post.place = ''
+    post.save(update_fields=['subject', 'title', 'description', 'place', 'price', 'capacity', 'starts_at', 'ends_at'])
+    return post
+
+
 @invalidates_public
 @transaction.atomic
 def create_direct_request(author: Account, tutor: Account, data: dict) -> Post:

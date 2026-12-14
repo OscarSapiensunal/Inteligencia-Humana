@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useRepositories } from './RepositoriesContext';
 import { planCalendarSync, isDemoAccount, sessionToEvent, type CalendarSyncPlan } from '@/domain/calendar';
 import type { Account, SessionView } from '@/domain/types';
@@ -19,6 +19,8 @@ export interface CalendarAutoSync {
   active: boolean;
   busy: boolean;
   plan: CalendarSyncPlan;
+  /** Google rechazó el permiso de la cuenta (token revocado o vencido) y no se ha reconectado (issue #93, punto 7). */
+  credentialBroken: boolean;
   needsPermission: boolean;
   permissionError: string | null;
   errors: string[];
@@ -38,6 +40,8 @@ export function useCalendarAutoSync(account: Account, sessions: SessionView[] | 
   const [permissionError, setPermissionError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const [, bump] = useReducer((n: number) => n + 1, 0);
+  const credentialBroken = active && calendar.credentialBroken(email);
 
   const isSynced = useCallback((id: string) => calendar.syncedLink(id, email) !== null, [calendar, email]);
   const syncedStartsAt = useCallback((id: string) => calendar.syncedStartsAt(id, email), [calendar, email]);
@@ -118,6 +122,16 @@ export function useCalendarAutoSync(account: Account, sessions: SessionView[] | 
     if (active && sessions) void schedule(sessions);
   }, [sessions, active, schedule]);
 
+  // Un cambio de credencial (reconexión desde Mis tutorías, o un rechazo de Google) vuelve a mostrar el aviso.
+  // Si ya hay permiso, se sincroniza lo pendiente en ese momento.
+  const latest = useRef({ active, sessions, schedule, email });
+  latest.current = { active, sessions, schedule, email };
+  useEffect(() => calendar.onChange(() => {
+    bump();
+    const now = latest.current;
+    if (now.active && now.sessions && calendar.hasAccess(now.email)) void now.schedule(now.sessions);
+  }), [calendar]);
+
   const reconnect = async () => {
     if (!active || !sessions) return;
     setSummary(null);
@@ -135,6 +149,7 @@ export function useCalendarAutoSync(account: Account, sessions: SessionView[] | 
     active,
     busy: busy > 0,
     plan,
+    credentialBroken,
     needsPermission,
     permissionError,
     errors,

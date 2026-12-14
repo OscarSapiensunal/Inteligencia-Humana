@@ -3,7 +3,7 @@
  * demo nunca muestre publicaciones vencidas. Personas y datos son ficticios.
  */
 import type {
-  Account, Category, Post, PostResponse, PayoutStatus, Subject, TutoringSession,
+  Account, AppealStatus, Category, Post, PostResponse, PayoutStatus, Subject, TutoringSession,
 } from '@/domain/types';
 
 /** Cuenta tal como se guarda: el conteo de tutorías realizadas se calcula al leerla (ver MockRepositories). */
@@ -17,6 +17,18 @@ export interface StoredAttendance {
   attendeeId: string;
   attended: boolean;
   createdAt: string;
+  /** Apelación de esta marca (issue #93, punto 2). Solo las marcas «no asistió» se apelan. */
+  appeal?: StoredAppeal;
+}
+
+/** Apelación guardada en el adaptador en memoria (lo que el servidor guarda en AttendanceAppeal). */
+export interface StoredAppeal {
+  status: AppealStatus;
+  text: string;
+  createdAt: string;
+  resolvedAt: string | null;
+  resolvedById: string | null;
+  resolutionNote: string;
 }
 
 /** Reseña guardada en el adaptador en memoria (lo que el servidor guarda en la tabla de reseñas). */

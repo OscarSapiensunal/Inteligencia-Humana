@@ -3,9 +3,9 @@ import { Link } from 'react-router-dom';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useSession } from '@/application/SessionContext';
 import { useAction } from '@/application/useAsync';
-import { attendanceWindow } from '@/domain/attendance';
-import type { SessionCounterpart, SessionView } from '@/domain/types';
-import { Button, Notice } from '@/ui/components/controls';
+import { appealTextError, attendanceWindow } from '@/domain/attendance';
+import type { AbsenceAppeal, SessionCounterpart, SessionView } from '@/domain/types';
+import { Button, Notice, TextArea } from '@/ui/components/controls';
 import { firstName, formatDay, formatTime } from '@/ui/lib/format';
 import s from './AttendanceBox.module.css';
 
@@ -20,9 +20,12 @@ export function AttendanceBox({ session, onDone }: { session: SessionView; onDon
   if (session.status === 'CANCELLED' || session.paymentRequired) return null;
   const pending = session.counterparts.filter((c) => c.attended == null);
   const answered = session.counterparts.filter((c) => c.attended != null);
+  const appeals = session.myAbsenceAppeals ?? [];
   // La pregunta respondida desaparece: el foco pasa a la caja para no perderse (teclado y lector de pantalla).
   const done = () => { box.current?.focus(); onDone(); };
-  if (session.myAttendance !== false && answered.length === 0 && !(phase === 'open' && pending.length > 0)) return null;
+  if (session.myAttendance !== false && answered.length === 0 && !(phase === 'open' && pending.length > 0) && appeals.length === 0) {
+    return null;
+  }
 
   return (
     <div className={s.box} ref={box} tabIndex={-1}>
@@ -30,10 +33,12 @@ export function AttendanceBox({ session, onDone }: { session: SessionView; onDon
         <Notice>
           {/* Notice es flex: sin este span, el texto y el enlace quedarían separados como bloques. */}
           <span>
-            Quedó registrado que no asististe a esta tutoría. Si es un error, escríbenos desde <Link to="/ayuda">Ayuda</Link>.
+            Quedó registrado que no asististe a esta tutoría. Si es un error, puedes apelarlo una vez, en 7 días.
+            Así está en <Link to="/ayuda">Ayuda</Link>.
           </span>
         </Notice>
       ) : null}
+      {appeals.map((a) => <AbsenceAppealItem key={a.reportId} appeal={a} onDone={onDone} />)}
       {/* aria-live: al responder se anuncia "Respondiste que…" aunque la vista no se mueva. */}
       <div aria-live="polite">
         {answered.map((c) => (
@@ -95,5 +100,61 @@ function Question({ session, person, onDone }: { session: SessionView; person: S
         </div>
       )}
     </fieldset>
+  );
+}
+
+/** Issue #93, punto 2: apelar una marca «no asistió». Una vez, dentro de 7 días, con un texto corto. */
+function AbsenceAppealItem({ appeal, onDone }: { appeal: AbsenceAppeal; onDone(): void }) {
+  const { account } = useSession();
+  const { sessions } = useRepositories();
+  const send = useAction(sessions.appealAbsence);
+  const [text, setText] = useState('');
+  const [problem, setProblem] = useState<string | null>(null);
+
+  if (appeal.appealStatus === 'PENDING') {
+    return (
+      <Notice>
+        Apelaste la marca «no asistió». Un administrador la revisará. Mientras tanto no cuenta para el bloqueo de
+        tutorías nuevas.
+      </Notice>
+    );
+  }
+  if (appeal.appealStatus === 'UPHELD') {
+    return <Notice>Un administrador revisó tu apelación y mantuvo la marca «no asistió».</Notice>;
+  }
+  if (appeal.appealStatus === 'REVOKED') {
+    return <Notice tone="success">Un administrador retiró la marca «no asistió». Ya no cuenta como inasistencia.</Notice>;
+  }
+  if (!appeal.canAppeal) return null;
+
+  const submit = async () => {
+    const error = appealTextError(text);
+    setProblem(error);
+    if (error) return;
+    const r = await send.run(account!.id, appeal.reportId, text);
+    if (r.ok) onDone();
+  };
+
+  return (
+    <div className={s.question}>
+      <p className={s.hint}>
+        ¿La marca es un error? Puedes apelarla una sola vez hasta el {formatDay(appeal.appealClosesAt).toLowerCase()}.
+        Explica por qué en pocas palabras; lo revisa un administrador.
+      </p>
+      {send.error ? <Notice tone="error">{send.error}</Notice> : null}
+      <TextArea
+        label="Por qué la marca no es correcta"
+        rows={3}
+        maxLength={300}
+        value={text}
+        error={problem ?? undefined}
+        onChange={(e) => { setText(e.target.value); send.clearError(); }}
+      />
+      <div className={s.row}>
+        <Button tone="primary" size="small" disabled={send.pending} onClick={() => { void submit(); }}>
+          {send.pending ? 'Enviando…' : 'Apelar la marca'}
+        </Button>
+      </div>
+    </div>
   );
 }

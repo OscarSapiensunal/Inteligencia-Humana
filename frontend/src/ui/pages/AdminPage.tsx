@@ -4,6 +4,7 @@ import { useSession } from '@/application/SessionContext';
 import { useAction, useAsync } from '@/application/useAsync';
 import { Notice, Segmented } from '@/ui/components/controls';
 import { AccountsPanel } from '@/ui/admin/AccountsPanel';
+import { AttendanceAppealsPanel } from '@/ui/admin/AttendanceAppealsPanel';
 import { AuditPanel } from '@/ui/admin/AuditPanel';
 import { MetricsPanel } from '@/ui/admin/MetricsPanel';
 import { PayoutsPanel } from '@/ui/admin/PayoutsPanel';
@@ -14,7 +15,7 @@ import { TimelinePanel } from '@/ui/admin/TimelinePanel';
 import { TutorReviewPanel } from '@/ui/admin/TutorReviewPanel';
 import s from './AdminPage.module.css';
 
-type Section = 'tutors' | 'accounts' | 'subjects' | 'reviews' | 'payouts' | 'refunds' | 'audit' | 'timeline' | 'metrics' | 'demo';
+type Section = 'tutors' | 'accounts' | 'subjects' | 'reviews' | 'payouts' | 'refunds' | 'appeals' | 'audit' | 'timeline' | 'metrics' | 'demo';
 
 export function AdminPage() {
   const { account } = useSession();
@@ -28,6 +29,7 @@ export function AdminPage() {
           <Segmented<Section> label="Sección" value={section} onChange={setSection} options={[
             { value: 'tutors', label: 'Tutores' }, { value: 'accounts', label: 'Cuentas' }, { value: 'subjects', label: 'Materias' },
             { value: 'reviews', label: 'Reseñas' }, { value: 'payouts', label: 'Pagos a tutores' }, { value: 'refunds', label: 'Reembolsos' },
+            { value: 'appeals', label: 'Apelaciones' },
             { value: 'audit', label: 'Auditoría' }, { value: 'timeline', label: 'Trazabilidad' },
             { value: 'metrics', label: 'Métricas' }, { value: 'demo', label: 'Datos de prueba' },
           ]} />
@@ -38,6 +40,7 @@ export function AdminPage() {
           {section === 'reviews' ? <ReviewsPanel /> : null}
           {section === 'payouts' ? <PayoutsPanel /> : null}
           {section === 'refunds' ? <RefundsPanel /> : null}
+          {section === 'appeals' ? <AttendanceAppealsPanel /> : null}
           {section === 'audit' ? <AuditPanel /> : null}
           {section === 'timeline' ? <TimelinePanel /> : null}
           {section === 'metrics' ? <MetricsPanel /> : null}

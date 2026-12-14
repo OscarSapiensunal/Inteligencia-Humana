@@ -3,6 +3,7 @@ from django.utils import timezone
 from django.http import Http404
 from django.shortcuts import get_object_or_404
 from rest_framework import permissions, status
+from rest_framework.exceptions import NotAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -20,7 +21,7 @@ from . import attendance, chat, lifecycle, scheduling, services, user_timeline
 from .services import offer_author_rejected, on_board
 from .models import (Post, PostResponse, TutoringSession, WaitlistEntry, completed_as_tutor)
 from .serializers import (
-    DirectRequestInputSerializer, MessageViewSerializer, MyResponseSerializer, PostInputSerializer,
+    DirectRequestInputSerializer, MessageViewSerializer, MyResponseSerializer, PostEditSerializer, PostInputSerializer,
     PostResponseViewSerializer, PostViewSerializer, ReservationResultSerializer, SessionViewSerializer,
     WaitlistViewSerializer,
 )
@@ -109,7 +110,23 @@ class PostDetail(APIView):
 
     def get(self, request, pk):
         services.expire_old_posts()
-        return Response(PostViewSerializer(visible_post(request, pk)).data)
+        post = visible_post(request, pk)
+        data = PostViewSerializer(post).data
+        if post.author_id == request.user.pk:
+            # Issue #93, punto 6: el autor ve si hay inscritos o pagos (bloquea precio, horario y cupo al editar).
+            data['has_enrollments'] = services.has_enrollments(post)
+        return Response(data)
+
+    def patch(self, request, pk):
+        """PATCH /posts/<id>/ — el autor edita su publicación (issue #93, punto 6). Reglas en services.update_post."""
+        if not request.user.is_authenticated:
+            raise NotAuthenticated()
+        if 'type' in request.data or 'modality' in request.data:
+            raise DomainError('INVALID', 'El tipo y la modalidad no se pueden cambiar. Retira la publicación y publica otra.')
+        s = PostEditSerializer(data=request.data, partial=True)
+        s.is_valid(raise_exception=True)
+        services.update_post(request.user, pk, dict(s.validated_data))
+        return Response(created_post_view(get_object_or_404(Post, pk=pk)))
 
 
 class PostCancel(APIView):
@@ -249,6 +266,15 @@ class SessionAttendance(APIView):
             raise DomainError('INVALID', 'Responde si asistió o no.')
         attendance.report_attendance(request.user, pk, attendee_id, attended)
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class AttendanceAppealCreate(APIView):
+    """POST /attendance/reports/<id>/appeal/ {text} — apelo una marca «no asistió» que se hizo sobre mí (issue #93)."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request, pk):
+        attendance.appeal_absence(request.user, pk, request.data.get('text'))
+        return Response(status=status.HTTP_201_CREATED)
 
 
 class MyAttendance(APIView):

@@ -1,5 +1,6 @@
 from django.conf import settings
 from django.db import transaction
+from django.http import HttpResponse
 from django.db.models import Q
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
@@ -13,7 +14,7 @@ from config.search import match_words
 from reviews.stats import rating_annotations
 from tutoring.models import completed_as_tutor
 
-from . import services
+from . import export, services
 from .models import Account, AvailabilitySlot, FavoriteTutor, TutorProfile
 from .serializers import (
     AccountSerializer, SignUpSerializer, TutorCardSerializer, TutorProfileSerializer,
@@ -81,6 +82,25 @@ class Me(generics.RetrieveUpdateAPIView):
     def perform_update(self, serializer):
         super().perform_update(serializer)
         invalidate_public()  # el nombre y la facultad aparecen en la cartelera y en tutores
+
+
+class MyDataExport(APIView):
+    """GET /accounts/me/export/?formato=json|csv — descarga mis datos (issue #93, punto 5). Ver accounts/export.py."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    def get(self, request):
+        fmt = request.query_params.get('formato', 'json')  # no `format`: DRF lo usa para elegir el renderer
+        if fmt not in ('json', 'csv'):
+            raise DomainError('INVALID', 'El formato debe ser json o csv.')
+        data = export.build(request.user)
+        name = f'inteligencia-humana-mis-datos-{request.user.pk}.{fmt}'
+        if fmt == 'json':
+            response = HttpResponse(export.to_json(data), content_type='application/json; charset=utf-8')
+        else:
+            response = HttpResponse(export.to_csv(data), content_type='text/csv; charset=utf-8')
+        response['Content-Disposition'] = f'attachment; filename="{name}"'
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
 def expand_slots(items):

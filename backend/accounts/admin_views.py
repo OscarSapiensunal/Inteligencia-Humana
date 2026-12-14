@@ -14,6 +14,7 @@ from config.cache import invalidate_public
 from config.errors import DomainError
 from config.pagination import PageRequest, page_payload, page_request
 from config.search import match_words
+from tutoring import exits
 
 from . import audit
 from .models import Account, AdminAuditLog, TutorProfile
@@ -72,6 +73,11 @@ def review_tutor(admin: Account, account_id: int, approved: bool, reason: str) -
     audit.record_on_account(
         admin, AdminAuditLog.Action.TUTOR_APPROVED if approved else AdminAuditLog.Action.TUTOR_REJECTED,
         account, detail=reason)
+    if not approved:
+        # Issue #93 (punto 3): sus tutorías futuras como tutor se cancelan, avisan y quedan por reembolsar.
+        result = exits.cancel_for_rejection(account)
+        profile.cancelled_sessions = len(result['session_ids'])  # lo muestra la respuesta, no se guarda
+        _audit_future_sessions(admin, account, result['session_ids'], detail='Tutor rechazado en la validación.')
     invalidate_public()  # la búsqueda de tutores y las cuentas públicas cambian
     return profile
 
@@ -96,8 +102,10 @@ class _TutorDecision(APIView):
     def post(self, request, pk):
         s = TutorDecisionSerializer(data=request.data)
         s.is_valid(raise_exception=True)
-        review_tutor(request.user, pk, self.approved, s.validated_data['reason'])
-        return Response(TutorReviewSerializer(_profile(pk)).data)
+        profile = review_tutor(request.user, pk, self.approved, s.validated_data['reason'])
+        data = TutorReviewSerializer(_profile(pk)).data
+        data['cancelled_sessions'] = getattr(profile, 'cancelled_sessions', 0)
+        return Response(data)
 
 
 class TutorApprove(_TutorDecision):
@@ -184,6 +192,19 @@ class AccountAdminList(APIView):
                                      lambda rows: AccountAdminSerializer(rows, many=True).data))
 
 
+def _audit_future_sessions(admin: Account, account: Account, session_ids: list[int], *, detail: str) -> None:
+    """Deja en la auditoría qué tutorías futuras se cancelaron y cuántos pagos quedaron por reembolsar."""
+    if not session_ids:
+        return
+    from payments.models import Payment  # import local: payments importa tutoring y accounts
+
+    waiting = Payment.objects.filter(session_id__in=session_ids, status=Payment.Status.APPROVED,
+                                     refund_status=Payment.Refund.PENDING).count()
+    audit.record_on_account(
+        admin, AdminAuditLog.Action.FUTURE_SESSIONS_CANCELLED, account,
+        detail=f'{detail} Tutorías canceladas: {len(session_ids)}. Pagos por reembolsar manualmente: {waiting}.')
+
+
 class AccountActiveInput(serializers.Serializer):
     active = serializers.BooleanField()
     reason = serializers.CharField(max_length=300, required=False, allow_blank=True, default='')
@@ -202,6 +223,7 @@ class AccountActiveToggle(APIView):
         s = AccountActiveInput(data=request.data)
         s.is_valid(raise_exception=True)
         active = s.validated_data['active']
+        cancelled = 0
         account = get_object_or_404(Account.objects.select_related('tutor_profile').select_for_update(), pk=pk)
         if not active and account.pk == request.user.pk:
             raise DomainError('SELF', 'No puedes desactivar tu propia cuenta.')
@@ -210,10 +232,20 @@ class AccountActiveToggle(APIView):
         if account.is_active != active:
             account.is_active = active
             account.save(update_fields=['is_active'])
+            reason = s.validated_data['reason'].strip()
             audit.record_on_account(
                 request.user,
                 AdminAuditLog.Action.ACCOUNT_ACTIVATED if active else AdminAuditLog.Action.ACCOUNT_DEACTIVATED,
-                account, detail=s.validated_data['reason'].strip())
+                account, detail=reason)
+            if not active:
+                # Issue #93 (punto 1): las tutorías futuras de la cuenta se cancelan y la otra parte recibe aviso.
+                result = exits.cancel_for_deactivation(account)
+                cancelled = len(result['session_ids'])
+                _audit_future_sessions(request.user, account, result['session_ids'],
+                                       detail=f"Cuenta desactivada. Publicaciones retiradas: {result['posts_cancelled']}.")
             invalidate_public()  # la búsqueda de tutores y las cuentas públicas cambian
         account = Account.objects.select_related('tutor_profile').get(pk=account.pk)
-        return Response(AccountAdminSerializer(account).data)
+        data = AccountAdminSerializer(account).data
+        # Cuántas tutorías futuras se cancelaron al desactivar (0 si no hubo cambio o no tenía).
+        data['cancelled_sessions'] = cancelled
+        return Response(data)

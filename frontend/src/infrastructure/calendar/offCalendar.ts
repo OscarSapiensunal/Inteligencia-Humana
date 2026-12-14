@@ -16,5 +16,7 @@ export function createOffCalendar(): CalendarPort {
     syncedLink: () => null,
     syncedStartsAt: () => null,
     forgetAccess: () => undefined,
+    credentialBroken: () => false,
+    onChange: () => () => undefined,
   };
 }
