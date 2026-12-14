@@ -382,6 +382,10 @@ export interface AdminRefund {
   sessionId: ID | null;
   payerId: ID;
   payerName: string;
+  /** Correo institucional de quien pagó. Solo llega a este panel de administración. */
+  payerEmail: string;
+  /** Teléfono de quien pagó; vacío si no lo registró. Solo llega a este panel de administración. */
+  payerPhone: string;
   reference: string;
   amount: COP;
   currency: string;

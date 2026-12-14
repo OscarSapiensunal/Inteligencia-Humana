@@ -474,6 +474,14 @@ class AdminRefundTests(PaymentBase):
         rows = self.client.get('/api/admin/payments/refunds/').data
         self.assertEqual([r['id'] for r in rows], [str(self.payment.pk)])
         self.assertEqual((rows[0]['payer_name'], rows[0]['amount']), ('Aprendiz Uno', 25000))
+        self.assertEqual(rows[0]['payer_email'], 'aprendiz@unal.edu.co')
+        self.assertEqual(rows[0]['payer_phone'], '')
+
+    def test_refund_row_shows_the_payers_phone(self):
+        self.learner.phone = '300 123 4567'
+        self.learner.save(update_fields=['phone'])
+        rows = self.client.get('/api/admin/payments/refunds/').data
+        self.assertEqual(rows[0]['payer_phone'], '300 123 4567')
         self.client.force_authenticate(self.learner)
         self.assertEqual(self.client.get('/api/admin/payments/refunds/').status_code, 403)
 

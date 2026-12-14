@@ -94,7 +94,9 @@ export function ProfilePage() {
           placeholder="Ingeniería de Sistemas y Computación" onChange={(e) => setProgram(e.target.value)} />
         <TextField label="Semestre (opcional)" type="number" inputMode="numeric" min={1} max={20} step={1}
           value={semesterText} error={detailError('semester')} onChange={(e) => setSemesterText(e.target.value)} />
-        <TextField label="Teléfono (opcional)" type="tel" value={phone} maxLength={30} error={detailError('phone')}
+        {!a.phone ? <Notice>Tu cuenta aún no tiene teléfono. Escríbelo para poder guardar los datos del perfil.</Notice> : null}
+        <TextField label="Teléfono" type="tel" autoComplete="tel" required value={phone} maxLength={30}
+          error={detailError('phone')}
           hint="Es privado. Solo lo ven tus contrapartes en tutorías programadas, nunca en los listados."
           onChange={(e) => setPhone(e.target.value)} />
         {saveDetails.error ? <Notice tone="error">{saveDetails.error}</Notice> : null}

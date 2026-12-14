@@ -104,6 +104,8 @@ def verify_google_credential(credential: str) -> tuple[str, str]:
 LOCAL_ADMIN_EMAIL_DOMAIN = 'admin.local'
 LOCAL_ADMIN_USERNAME_MAX = 150  # largo máximo del campo `username` de Account
 LOCAL_ADMIN_MIN_PASSWORD = 12
+# Teléfono de ejemplo (no es de nadie). Lo ponen los comandos create_local_admin y create_demo_account, no el seed.
+EXAMPLE_PHONE = '300 123 4567'
 # Tope de fallos por usuario, sin importar la IP: el límite por IP de la vista se puede esquivar
 # cambiando encabezados, y aquí hay una sola cuenta que proteger.
 LOGIN_MAX_FAILURES = 10
@@ -175,8 +177,11 @@ def _local_admin_identity(username: str) -> tuple[str, str]:
 
 
 @transaction.atomic
-def create_local_admin(username: str, password: str) -> tuple[Account, bool]:
-    """Crea (o actualiza la contraseña de) un administrador local. Devuelve (cuenta, creada)."""
+def create_local_admin(username: str, password: str, phone: str | None = None) -> tuple[Account, bool]:
+    """Crea (o actualiza la contraseña de) un administrador local. Devuelve (cuenta, creada).
+
+    Si `phone` no es None, lo guarda; si es None, no toca el teléfono.
+    """
     username, email = _local_admin_identity(username)
     if len(password) < LOCAL_ADMIN_MIN_PASSWORD:
         raise DomainError('WEAK_PASSWORD', f'La contraseña debe tener al menos {LOCAL_ADMIN_MIN_PASSWORD} caracteres.')
@@ -189,6 +194,8 @@ def create_local_admin(username: str, password: str) -> tuple[Account, bool]:
     account = existing or Account(username=username, email=email, full_name='Administración')
     account.is_local_admin = account.is_admin = account.is_staff = account.is_superuser = True
     account.is_active = True
+    if phone is not None:
+        account.phone = phone
     account.set_password(password)
     account.save()
     return account, existing is None
@@ -203,11 +210,12 @@ DEMO_PROFILE = {
 
 
 @transaction.atomic
-def ensure_demo_account(password: str | None = None) -> tuple[Account, bool]:
+def ensure_demo_account(password: str | None = None, phone: str | None = None) -> tuple[Account, bool]:
     """Crea o actualiza la cuenta demo `DEMO_EMAIL` como tutora validada, con perfil completo.
 
     Siempre sin privilegios de administración. Si `password` es None, no cambia la contraseña
-    (el seed no la conoce). Devuelve (cuenta, creada). Una cuenta normal con ese correo no se convierte.
+    (el seed no la conoce). Si `phone` no es None, lo guarda; si no, el teléfono queda como está.
+    Devuelve (cuenta, creada). Una cuenta normal con ese correo no se convierte.
     """
     from catalog.models import Subject
     from .models import AvailabilitySlot, TutorProfile
@@ -230,6 +238,8 @@ def ensure_demo_account(password: str | None = None) -> tuple[Account, bool]:
     account.faculty = DEMO_PROFILE['faculty']
     account.program = DEMO_PROFILE['program']
     account.semester = DEMO_PROFILE['semester']
+    if phone is not None:
+        account.phone = phone
     account.is_admin = account.is_local_admin = account.is_staff = account.is_superuser = False
     account.is_active = True
     if password is not None:

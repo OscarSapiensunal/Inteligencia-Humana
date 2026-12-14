@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useRepositories } from '@/application/RepositoriesContext';
 import { useAction, useAsync } from '@/application/useAsync';
+import { telephoneHref } from '@/domain/rules';
 import type { AdminRefund } from '@/domain/types';
 import { Button, Notice } from '@/ui/components/controls';
 import { formatCOP, formatDayShort } from '@/ui/lib/format';
@@ -53,6 +54,11 @@ function RefundCard({ refund: r, onDone }: { refund: AdminRefund; onDone(): void
     <li className={s.card}>
       <div>
         <h3 className={s.name}>{r.payerName}</h3>
+        <p className={s.muted}>
+          {r.payerEmail} · Teléfono: {r.payerPhone
+            ? <a href={telephoneHref(r.payerPhone)}>{r.payerPhone}</a>
+            : 'Sin teléfono'}
+        </p>
         <p className={s.muted}>
           Pago {r.reference} · {formatDayShort(r.createdAt)} · {processing ? 'Reembolso en curso con Wompi' : 'Pendiente de revisión'}
         </p>
