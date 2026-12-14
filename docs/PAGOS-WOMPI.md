@@ -55,6 +55,46 @@ Desde el cambio que quitó el apartado, no existe el estado `AWAITING_PAYMENT` n
 
 `python manage.py sync_pending_payments` (timer cada 5 min, ver [DESPLIEGUE-VPS.md](DESPLIEGUE-VPS.md)) solo consulta a Wompi los pagos pendientes.
 
+## Pago a tutores por Pagos a Terceros
+
+Cuando el administrador aprueba la solicitud de pago de un tutor (con sus evidencias y las opiniones de quienes pagaron), la plataforma envía el dinero al tutor por Pagos a Terceros de Wompi. No hace falta transferir a mano.
+
+Flujo:
+
+1. `payouts.approve` aprueba la solicitud y confirma el cambio en la base de datos. Después, fuera de esa transacción, llama a `payments/dispersions.py`.
+2. Se toma el celular del perfil del tutor y se normaliza a 10 dígitos que empiezan por 3 (acepta `+57`, espacios y guiones). Si no es válido, no se llama a Wompi.
+3. Primero se intenta **Nequi**: una transferencia bancaria al celular, con el `bankId` de Nequi (código 1507) que sale de `GET /banks`.
+4. Si Wompi **rechaza con seguridad** la transferencia a Nequi (validación, permisos, banco no listado o transacción fallida), se intenta **Bre-B**: `POST /v2/breb/keys/resolve` confirma que el celular tiene llave activa y luego se dispersa con `key` igual al celular.
+5. Si sale, la solicitud pasa a `SENT` con `transfer_reference = "Wompi Nequi <id>"` (o `Wompi Bre-B <id>`) y el correo al tutor dice «Enviamos tu pago por Wompi». Si no sale, la solicitud queda `APPROVED` con el motivo en `dispersion_error` (lo ven el admin de Django y la API de administración) y el administrador la envía a mano con `mark_sent`, como antes.
+
+Reglas de seguridad del envío:
+
+- **Nunca dos veces.** Antes de llamar a Wompi se guarda `dispersion_attempted_at`. Una solicitud que ya intentó el envío no vuelve a llamar a Wompi, aunque se repita la aprobación o el proceso falle a mitad.
+- **Clave de idempotencia derivada.** Nequi usa `ih-payout-<id solicitud>-nequi` y Bre-B usa `ih-payout-<id solicitud>-breb`. Wompi guarda cada clave 24 h y responde 409 si se repite.
+- **Sin pasar a Bre-B por dudas.** Un timeout, un 5xx o un 409 no dicen si Wompi creó la dispersión. En esos casos no se intenta Bre-B (pagaría dos veces). El motivo dice que hay que revisar el panel de Wompi antes de transferir a mano.
+- **Sin credenciales, nada cambia.** Si faltan `WOMPI_PAYOUTS_API_KEY` o `WOMPI_PAYOUTS_USER_PRINCIPAL_ID`, no se hace ninguna llamada: el pago se envía a mano como hasta ahora.
+- **Monto en centavos.** Wompi recibe `amount = pesos × 100`. La solicitud se aprueba por el monto cobrado; si ese monto cambió (pago anulado o reembolsado) después de aprobar, no se envía.
+
+Variables (solo nombres en `backend/.env.example`; los valores van en el VPS y nunca en el repo):
+
+| Variable | Obligatoria | Qué es |
+|---|---|---|
+| `WOMPI_PAYOUTS_API_KEY` | Sí | `x-api-key` de Pagos a Terceros. Es distinta de las llaves de recaudo. |
+| `WOMPI_PAYOUTS_USER_PRINCIPAL_ID` | Sí | `user-principal-id` (UUID) del usuario que dispersa. |
+| `WOMPI_PAYOUTS_ACCOUNT_ID` | No | Cuenta de origen (`accountId`). Si falta, se busca en `GET /accounts` la única Wompi Cuenta activa. |
+| `WOMPI_PAYOUTS_BASE_URL` | No | Por defecto: `https://api.payouts.wompi.co` en producción o `https://api.sandbox.payouts.wompi.co` en sandbox (según `WOMPI_ENV`). Acepta la raíz o la URL con `/v2`. |
+
+Comisión: Wompi cobra al saldo de la Wompi Cuenta por cada dispersión exitosa **$1.849 + 0,4 % + IVA**, además del monto. El tutor recibe el monto completo de su pago, y el comercio absorbe la comisión. Ejemplo: una solicitud de $50.000 cuesta al comercio unos $2.438 (1.849 + 200 de 0,4 %, más 19 % de IVA sobre 2.049). Si el saldo no alcanza, Wompi rechaza la dispersión y el pago queda para envío a mano.
+
+Lo que no está verificado (revisar en sandbox antes de activar):
+
+- La forma de respuesta de `GET /banks` y `GET /accounts`. La documentación de consultas las publica bajo `/v1`, así que el cliente usa `/v1` para ellas y `/v2` para `POST /payouts` y `POST /breb/keys/resolve`. Si Wompi publica las dos en `/v2`, basta cambiar `QUERY_VERSION`.
+- Que Nequi aparezca en `GET /banks` con `code` 1507 o con «NEQUI» en el nombre. El código busca ambas cosas.
+- Que la cuenta de la Wompi Cuenta se identifique por «WOMPI» en algún campo de `GET /accounts`. Si no aparece una sola, se pide `WOMPI_PAYOUTS_ACCOUNT_ID`.
+- La validación de titular de Bre-B (`holder`) no se envía: el sistema no guarda el documento del tutor, así que no puede comprobar que el celular es suyo. El dinero va al celular que el tutor puso en su perfil, y el nombre que devuelve Wompi viene enmascarado.
+
+Activar en producción: poner `WOMPI_PAYOUTS_API_KEY` y `WOMPI_PAYOUTS_USER_PRINCIPAL_ID` (y `WOMPI_PAYOUTS_ACCOUNT_ID` si se quiere fijar la cuenta) en el entorno del backend del VPS y reiniciar. Sin esas dos variables, el comportamiento es el de siempre.
+
 ## Pendientes y avisos
 
 - La documentación de Wompi describe la API de reembolsos V2 en su sección de Sandbox. Antes de pasar a producción hay que confirmar con Wompi que está habilitada para el comercio.

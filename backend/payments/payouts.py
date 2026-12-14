@@ -4,6 +4,7 @@ Flujo: PENDING_OPINIONS (llegó la solicitud del tutor, faltan opiniones) → IN
 → APPROVED o REJECTED (decide el administrador) → SENT (el administrador marcó la transferencia).
 Las opiniones son las reseñas de `reviews`: se crean con su propio servicio, no hay una copia aquí.
 """
+import logging
 from datetime import date
 
 from django.db import IntegrityError, transaction
@@ -18,9 +19,11 @@ from reviews import services as review_services
 from reviews.models import Review
 from tutoring.models import SessionParticipant, TutoringSession
 
-from . import evidence, payout_messages, payout_outbox
+from . import dispersions, evidence, payout_messages, payout_outbox
+from .dispersions import DispersionError
 from .models import Payment, PayoutEvidence, PayoutRequest
 
+logger = logging.getLogger(__name__)
 P = PayoutRequest.Status
 PAID = dict(status=Payment.Status.APPROVED, refund_status=Payment.Refund.NONE)
 REASON_MIN, REASON_MAX = 10, 300
@@ -216,8 +219,20 @@ def advance_all() -> int:
 
 # ---------- Administrador ----------
 
-@transaction.atomic
 def approve(admin: Account, payout_id: int) -> PayoutRequest:
+    """Aprueba la solicitud y, si hay credenciales de Wompi, le manda el pago al tutor.
+
+    El envío va después de confirmar la aprobación: una llamada de red no debe retener la fila ni deshacerla.
+    Si el envío no sale, la solicitud queda aprobada para envío a mano y el motivo queda en `dispersion_error`.
+    """
+    payout = _approve_locked(admin, payout_id)
+    _send_by_wompi(payout.pk, admin)
+    payout.refresh_from_db()
+    return payout
+
+
+@transaction.atomic
+def _approve_locked(admin: Account, payout_id: int) -> PayoutRequest:
     payout = _locked(payout_id)
     require_status(payout, P.IN_REVIEW)
     live = collected_pesos(payout.session)
@@ -259,6 +274,75 @@ def mark_sent(admin: Account, payout_id: int, sent_on, reference) -> PayoutReque
                  detail=f'{payout.amount} COP · {sent_on.isoformat()} · ref {reference}')
     _notify_status(payout, P.SENT)
     return payout
+
+
+# ---------- Envío automático por Wompi (Pagos a Terceros) ----------
+
+@transaction.atomic
+def _claim_for_wompi(payout_id: int) -> dict | None:
+    """Marca el intento antes de llamar a Wompi. Devuelve los datos del envío, o None si no toca enviar.
+
+    Si el tutor no tiene celular válido o el cobro cambió, lanza DispersionError sin marcar nada: queda manual.
+    """
+    payout = _locked(payout_id)
+    if payout.status != P.APPROVED or payout.dispersion_attempted_at or payout.wompi_payout_id:
+        return None
+    if collected_pesos(payout.session) != payout.amount:
+        raise DispersionError('El cobro cambió después de aprobar la solicitud. Envío manual.')
+    phone = dispersions.normalize_phone(payout.tutor.phone)
+    if phone is None:
+        raise DispersionError('El tutor no tiene un celular válido en su perfil (Nequi o Bre-B). Envío manual.')
+    payout.dispersion_attempted_at = timezone.now()
+    payout.save(update_fields=['dispersion_attempted_at'])
+    return {'payout_id': payout.pk, 'session_id': payout.session_id, 'name': payout.tutor.full_name,
+            'email': payout.tutor.email, 'phone': phone, 'amount_pesos': payout.amount}
+
+
+def _record_dispersion_error(payout_id: int, message: str) -> None:
+    logger.warning('Solicitud de pago %s sin envío automático: %s', payout_id, message)
+    PayoutRequest.objects.filter(pk=payout_id).update(dispersion_error=message[:300])
+
+
+def _send_by_wompi(payout_id: int, admin: Account) -> None:
+    """Envía el pago al tutor por Wompi. Nunca lanza: si no sale, el envío queda para hacerse a mano."""
+    if not dispersions.is_configured():
+        return  # sin credenciales el sistema se comporta como antes: envío manual
+    try:
+        job = _claim_for_wompi(payout_id)
+        if job is None:
+            return
+        sent = dispersions.send_to_tutor(**job)
+    except DispersionError as error:
+        _record_dispersion_error(payout_id, str(error))
+        return
+    except Exception:
+        logger.exception('Solicitud de pago %s: error inesperado al enviar por Wompi', payout_id)
+        _record_dispersion_error(payout_id, f'Error inesperado al enviar. {dispersions.UNCERTAIN_TAIL}')
+        return
+    try:
+        _mark_sent_by_wompi(payout_id, sent, admin)
+    except Exception:
+        # Wompi ya aceptó el envío: no se puede deshacer. El candado (`dispersion_attempted_at`) evita reenviarlo.
+        logger.exception('Solicitud de pago %s: Wompi aceptó la dispersión %s pero no se pudo registrar',
+                         payout_id, sent.wompi_payout_id)
+
+
+@transaction.atomic
+def _mark_sent_by_wompi(payout_id: int, sent: dispersions.Sent, admin: Account) -> None:
+    payout = _locked(payout_id)
+    if payout.status != P.APPROVED:
+        logger.error('Solicitud de pago %s: Wompi aceptó el envío %s pero el estado es %s',
+                     payout_id, sent.wompi_payout_id, payout.status)
+        return
+    payout.status = P.SENT
+    payout.sent_on = timezone.localdate()
+    payout.transfer_reference = f'Wompi {sent.method} {sent.wompi_payout_id}'[:80]
+    payout.wompi_payout_id = sent.wompi_payout_id
+    payout.dispersion_error = ''
+    payout.save(update_fields=['status', 'sent_on', 'transfer_reference', 'wompi_payout_id', 'dispersion_error'])
+    audit.record(admin, AdminAuditLog.Action.PAYOUT_SENT, **_target(payout),
+                 detail=f'{payout.amount} COP · Wompi {sent.method} · {sent.wompi_payout_id}')
+    _notify_status(payout, P.SENT)
 
 
 def _target(payout: PayoutRequest) -> dict:
@@ -316,4 +400,6 @@ def admin_view(payout: PayoutRequest) -> dict:
         'tutor_email': payout.tutor.email,
         'reviewed_by': payout.reviewed_by.full_name if payout.reviewed_by_id else None,
         'sent_by': payout.sent_by.full_name if payout.sent_by_id else None,
+        # Solo para el administrador: por qué no salió el envío automático por Wompi (vacío si salió o no se intentó).
+        'dispersion_error': payout.dispersion_error,
     }

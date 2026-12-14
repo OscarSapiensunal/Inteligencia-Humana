@@ -178,6 +178,14 @@ WOMPI_EVENTS_SECRET = os.getenv('WOMPI_EVENTS_SECRET', '')
 WOMPI_INTEGRITY_SECRET = os.getenv('WOMPI_INTEGRITY_SECRET', '')
 # Página del front a la que Wompi devuelve a la persona después de pagar (opcional).
 WOMPI_REDIRECT_URL = os.getenv('WOMPI_REDIRECT_URL', '')
+# Pagos a Terceros de Wompi (dispersiones al tutor). Credenciales propias, distintas de las de recaudo.
+# Sin API key o sin user principal, el desembolso queda manual (como antes). La cuenta de origen sale de
+# WOMPI_PAYOUTS_ACCOUNT_ID o, si falta, de GET /accounts (la Wompi Cuenta). BASE_URL es opcional: por
+# defecto usa el host de producción o sandbox según WOMPI_ENV.
+WOMPI_PAYOUTS_API_KEY = os.getenv('WOMPI_PAYOUTS_API_KEY', '')
+WOMPI_PAYOUTS_USER_PRINCIPAL_ID = os.getenv('WOMPI_PAYOUTS_USER_PRINCIPAL_ID', '')
+WOMPI_PAYOUTS_ACCOUNT_ID = os.getenv('WOMPI_PAYOUTS_ACCOUNT_ID', '')
+WOMPI_PAYOUTS_BASE_URL = os.getenv('WOMPI_PAYOUTS_BASE_URL', '')
 # Fotos y documentos de evidencia de las solicitudes de pago al tutor. Son datos personales: van fuera de
 # MEDIA_ROOT y nunca se sirven por URL pública. Solo el administrador los descarga desde el admin.
 PAYOUT_EVIDENCE_ROOT = os.getenv('PAYOUT_EVIDENCE_ROOT', str(BASE_DIR / 'private_media' / 'payouts'))

@@ -113,7 +113,8 @@ def for_tutor(payout: PayoutRequest, status: str, pending_opinions: int = 0) -> 
         extra = [f'Motivo: {payout.rejection_reason}']
     elif status == P.SENT:
         title, body = 'Tu pago fue enviado', f'{post_title} · referencia {payout.transfer_reference}'
-        lead = 'El administrador marcó tu pago como enviado.'
+        lead = ('Enviamos tu pago por Wompi.' if payout.wompi_payout_id
+                else 'El administrador marcó tu pago como enviado.')
         extra = [f'Fecha de envío: {payout.sent_on.isoformat()}', f'Referencia: {payout.transfer_reference}']
     else:
         raise ValueError(f'Sin aviso para el estado {status}')

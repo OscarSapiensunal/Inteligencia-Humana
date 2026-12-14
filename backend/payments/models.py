@@ -121,6 +121,12 @@ class PayoutRequest(models.Model):
     transfer_reference = models.CharField(max_length=80, blank=True)
     sent_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                                 related_name='+')
+    # Envío automático por Wompi (Pagos a Terceros). `dispersion_attempted_at` es el candado: una vez que se
+    # intentó, nunca se vuelve a llamar a Wompi para esta solicitud. Si falla, `dispersion_error` guarda el motivo
+    # y el envío queda para hacerse a mano.
+    wompi_payout_id = models.CharField(max_length=40, blank=True)
+    dispersion_attempted_at = models.DateTimeField(null=True, blank=True)
+    dispersion_error = models.CharField(max_length=300, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
