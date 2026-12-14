@@ -84,7 +84,7 @@ REVIEW_COMMENTS = [
     'Sesión práctica y bien organizada.',
 ]
 PAYMENT_METHODS = ['CARD', 'PSE', 'NEQUI']
-PRICES_OFFER = [8000, 10000, 12000, 14000, 15000, 18000]
+PRICES_OFFER = [15000, 16000, 18000, 20000]  # mínimo pagado de $15.000 (tutoring/limits.py)
 PRICES_REQUEST = [20000, 25000, 30000, 35000]
 # (tipo de publicación, cantidad). Suman 59; las publicaciones que falten se agregan como oferta futura.
 QUOTAS = [
