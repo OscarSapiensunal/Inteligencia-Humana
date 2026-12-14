@@ -1,11 +1,14 @@
 /** Agenda, cancelación y asistencia (HU-21) de tutorías en el adaptador en memoria. */
-import type { SessionRepository } from '@/domain/ports';
-import type { SessionView } from '@/domain/types';
-import { DomainError } from '@/domain/rules';
-import { attendanceClosesAt, attendanceWindow } from '@/domain/attendance';
+import type { SessionRepository } from '../../domain/ports.ts';
+import type { SessionView } from '../../domain/types.ts';
+import { DomainError } from '../../domain/rules.ts';
+import { appealClosesAt, appealTextError, attendanceClosesAt, attendanceWindow, canAppeal } from '../../domain/attendance.ts';
 import type { MockContext } from './mockContext';
 
 const firstName = (name: string) => name.split(/\s+/)[0] ?? name;
+/** Identificador de la marca en la demo (el servidor usa el id del registro de asistencia). */
+export const reportKey = (r: { sessionId: string; reporterId: string; attendeeId: string }) =>
+  `${r.sessionId}|${r.reporterId}|${r.attendeeId}`;
 
 export function createSessionsMock(ctx: MockContext): SessionRepository {
   const { db, save, delay, account, toPublic, viewPost, getPost, seedAccountIds, reviews, attendance } = ctx;
@@ -32,10 +35,22 @@ export function createSessionsMock(ctx: MockContext): SessionRepository {
           const myReview = mine ? { id: mine.id, rating: mine.rating, comment: mine.comment, status: mine.status, createdAt: mine.createdAt } : null;
           const aboutMe = records.filter((r) => r.attendeeId === accountId).map((r) => r.attended);
           const post = getPost(s.postId);
+          const now = new Date();
+          // Marcas «no asistió» que me pusieron, con su apelación (issue #93, punto 2).
+          const myAbsenceAppeals = records
+            .filter((r) => r.attendeeId === accountId && !r.attended)
+            .map((r) => ({
+              reportId: reportKey(r),
+              appealStatus: r.appeal?.status ?? null,
+              appealText: r.appeal?.text ?? '',
+              canAppeal: canAppeal({ attended: false, appealStatus: r.appeal?.status ?? null, markedAt: r.createdAt }, now),
+              appealClosesAt: appealClosesAt(r.createdAt),
+            }));
           return {
             ...s, post: viewPost(post), counterparts, myRole: me.role, myReview,
             myAttendance: aboutMe.length ? aboutMe.some(Boolean) : null,
             attendanceClosesAt: attendanceClosesAt(post.endsAt),
+            myAbsenceAppeals,
           };
         })
         .sort((a, b) => a.post.startsAt.localeCompare(b.post.startsAt));
@@ -69,6 +84,21 @@ export function createSessionsMock(ctx: MockContext): SessionRepository {
     },
     async attendanceStanding(accountId) {
       return delay(ctx.standing(accountId));
+    },
+    async appealAbsence(accountId, reportId, text) {
+      // Mismas reglas que backend/tutoring/attendance.py (appeal_absence).
+      const record = attendance().find((r) => reportKey(r) === reportId);
+      if (!record || record.attendeeId !== accountId) throw new DomainError('FORBIDDEN', 'Solo puedes apelar una marca que se hizo sobre ti.');
+      if (record.attended) throw new DomainError('INVALID', 'Esa marca dice que sí asististe: no hay nada que apelar.');
+      if (record.appeal) throw new DomainError('DUPLICATE', 'Ya apelaste esta marca. Solo se puede apelar una vez.');
+      if (!canAppeal({ attended: false, markedAt: record.createdAt }, new Date())) {
+        throw new DomainError('APPEAL_CLOSED', 'Ya pasaron 7 días desde que se registró la marca: ya no se puede apelar.');
+      }
+      const problem = appealTextError(text);
+      if (problem) throw new DomainError('INVALID', problem);
+      record.appeal = { status: 'PENDING', text: text.trim(), createdAt: ctx.now(), resolvedAt: null, resolvedById: null, resolutionNote: '' };
+      save();
+      return delay(undefined);
     },
   };
 }

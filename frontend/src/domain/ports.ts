@@ -10,6 +10,7 @@ import type {
   TutorApproval, TutorCard, TutorFilters, TutorProfile, TutorReview, PublicAccountDetail, WaitlistEntry,
   AdminPayout, LearnerPayoutView, PayoutStatus, TutorPayoutView,
   PostPayment, ResponseResult, PostTimeline, SessionStatus, TimelinePostRow,
+  AdminAttendanceAppeal, AppealStatus,
 } from './types';
 import type { AccountDetailsDraft, DirectRequestDraft, PostDraft } from './rules';
 import type { CalendarEvent } from './calendar';
@@ -83,6 +84,13 @@ export interface CalendarPort {
   syncedStartsAt(sessionId: string, account: string): string | null;
   /** Al cerrar sesión: olvida el permiso de Google de este navegador. */
   forgetAccess(): void;
+  /**
+   * Google rechazó el permiso de esta cuenta (token revocado o vencido) y todavía no se reconectó.
+   * Lo que se sincronizó antes puede estar desactualizado en Google Calendar (issue #93, punto 7).
+   */
+  credentialBroken(account: string): boolean;
+  /** Avisa cuando cambia el estado del calendario (p. ej. al reconectar). Devuelve la función para dejar de escuchar. */
+  onChange(listener: () => void): () => void;
 }
 
 export interface CatalogRepository {
@@ -108,6 +116,11 @@ export interface PostRepository {
   requestTutor(authorId: ID, tutorId: ID, draft: DirectRequestDraft): Promise<PostView>;
   /** Solicitudes directas que esperan mi respuesta como tutor (HU-09). */
   incoming(tutorId: ID): Promise<PostView[]>;
+  /**
+   * Edita una publicación (issue #93, punto 6). Título, descripción, lugar y materia siempre; precio, horario y cupo
+   * solo sin inscritos ni pagos (si no, el servidor responde LOCKED). No cambia tipo ni modalidad.
+   */
+  update(actorId: ID, postId: ID, changes: PostEditChanges): Promise<PostView>;
   /** El tutor acepta (se agenda, BR-10) o rechaza una solicitud directa (HU-10). */
   answer(tutorId: ID, postId: ID, accept: boolean): Promise<void>;
 }
@@ -119,6 +132,8 @@ export interface SessionRepository {
   reportAttendance(accountId: ID, sessionId: ID, attendeeId: ID, attended: boolean): Promise<void>;
   /** RF-34: mis inasistencias recientes y si puedo agendar tutorías nuevas. */
   attendanceStanding(accountId: ID): Promise<AttendanceStanding>;
+  /** Issue #93, punto 2: apelo una marca «no asistió» que se hizo sobre mí. Una vez, dentro de 7 días, con un texto corto. */
+  appealAbsence(accountId: ID, reportId: ID, text: string): Promise<void>;
 }
 
 export interface ProfileRepository {
@@ -130,6 +145,23 @@ export interface ProfileRepository {
   /** Programa, semestre y teléfono de la propia cuenta. El teléfono es privado (ver types.ts). */
   saveAccountDetails(accountId: ID, details: AccountDetailsDraft): Promise<Account>;
   setActiveRole(accountId: ID, role: Account['activeRole']): Promise<Account>;
+  /**
+   * Descarga mis datos (perfil, historial, reseñas y pagos) en JSON o CSV (issue #93, punto 5).
+   * Va con la sesión de quien lo pide: no hay enlace público.
+   */
+  exportMyData(format: 'json' | 'csv'): Promise<Blob>;
+}
+
+/** Lo que el autor puede cambiar de una publicación ya creada (issue #93, punto 6). Solo se envían los campos cambiados. */
+export interface PostEditChanges {
+  subjectId?: ID;
+  title?: string;
+  description?: string;
+  place?: string;
+  price?: number;
+  capacity?: number;
+  startsAt?: string;
+  endsAt?: string;
 }
 
 export interface MetricsFilters {
@@ -171,6 +203,10 @@ export interface AdminRepository {
   reviews(status?: ReviewStatus): Promise<AdminReview[]>;
   /** Oculta (motivo de al menos 5 caracteres) o restaura una reseña. Ocultas no cuentan en el promedio. */
   moderateReview(id: ID, decision: { hide: boolean; reason?: string }): Promise<AdminReview>;
+  /** Apelaciones de marcas «no asistió», por estado (por defecto en revisión). Issue #93, punto 2. */
+  attendanceAppeals(status?: AppealStatus): Promise<AdminAttendanceAppeal[]>;
+  /** Mantiene (UPHOLD) o retira (REVOKE) la marca. El motivo tiene al menos 5 caracteres y lo ven ambas partes. */
+  resolveAttendanceAppeal(id: ID, decision: { uphold: boolean; note: string }): Promise<AdminAttendanceAppeal>;
   /** Solicitudes de pago a tutores, por estado (las más nuevas primero). Sin filtro, todas. */
   payouts(status?: PayoutStatus): Promise<AdminPayout[]>;
   /** Aprueba una solicitud en revisión. Falla si el cobro cambió desde que el tutor la pidió. */

@@ -140,11 +140,14 @@ class AdminAuditLog(models.Model):
         SUBJECT_CREATED = 'SUBJECT_CREATED', 'Creó una materia'
         SUBJECT_UPDATED = 'SUBJECT_UPDATED', 'Editó una materia'
         SUBJECT_DELETED = 'SUBJECT_DELETED', 'Borró una materia'
+        FUTURE_SESSIONS_CANCELLED = 'FUTURE_SESSIONS_CANCELLED', 'Canceló tutorías futuras de una cuenta que sale'
+        ATTENDANCE_APPEAL_UPHELD = 'ATTENDANCE_APPEAL_UPHELD', 'Mantuvo una marca de inasistencia apelada'
+        ATTENDANCE_APPEAL_REVOKED = 'ATTENDANCE_APPEAL_REVOKED', 'Retiró una marca de inasistencia apelada'
 
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL,
                               related_name='+')
     actor_label = models.CharField(max_length=160)
-    action = models.CharField(max_length=24, choices=Action.choices)
+    action = models.CharField(max_length=32, choices=Action.choices)
     target_type = models.CharField(max_length=40, blank=True)
     target_id = models.CharField(max_length=40, blank=True)
     target_label = models.CharField(max_length=160, blank=True)

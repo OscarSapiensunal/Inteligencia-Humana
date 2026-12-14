@@ -9,6 +9,7 @@ import { cancelWindowOpen } from '@/domain/rules';
 import { standingNotice } from '@/domain/attendance';
 import { canCancelSession, isInProgress, pendingReviews, sessionAccess } from '@/domain/sessionAccess';
 import { CalendarStatus } from '@/ui/components/CalendarStatus';
+import { CalendarCredentialNotice } from '@/ui/components/CalendarCredentialNotice';
 import { appUrl } from '@/ui/lib/appUrl';
 import { markPromotionSeen, unseenPromotions } from '@/application/promotions';
 import { ReviewBox } from '@/ui/components/Rating';
@@ -59,6 +60,8 @@ export function MySessionsPage() {
   return (
     <div className={`container ${s.page}`}>
       <h1 className={s.title}>Mis tutorías</h1>
+
+      <CalendarCredentialNotice email={account!.institutionalEmail} />
 
       {gotSeat.map((e) => (
         <Notice key={e.id} tone="success">

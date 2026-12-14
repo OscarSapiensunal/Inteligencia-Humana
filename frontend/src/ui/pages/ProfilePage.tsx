@@ -8,6 +8,7 @@ import { approvalOf, validateAccountDetails } from '@/domain/rules';
 import { mergeSlots, slotsForDays, validateSlotDraft } from '@/domain/weekdaySlots';
 import type { AvailabilitySlot } from '@/domain/types';
 import { Avatar, Button, Notice, TextArea, TextField } from '@/ui/components/controls';
+import { DataExport } from '@/ui/components/DataExport';
 import { formatSlot, reputationLine, WEEKDAYS } from '@/ui/lib/format';
 import s from './ProfilePage.module.css';
 
@@ -102,6 +103,8 @@ export function ProfilePage() {
           {saveDetails.pending ? 'Guardando…' : 'Guardar datos'}
         </Button>
       </form>
+
+      <DataExport />
 
       <TutorStatus />
 

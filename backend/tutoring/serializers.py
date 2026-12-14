@@ -6,6 +6,7 @@ from catalog.serializers import CategorySerializer, SubjectSerializer
 from payments.guard import payment_pending_ids
 from reviews.serializers import MyReviewSerializer
 
+from . import attendance
 from .attendance import window_closes_at
 from .limits import CAPACITY_MAX, CAPACITY_MIN, PRICE_MAX, validate_publish_price
 from .models import (Post, PostResponse, SessionMessage, SessionParticipant, TutoringSession, WaitlistEntry)
@@ -57,6 +58,13 @@ class PostInputSerializer(serializers.ModelSerializer):
                 },
             },
         }
+
+
+class PostEditSerializer(PostInputSerializer):
+    """Lo que se puede cambiar de una publicación ya creada (issue #93, punto 6). Todo es opcional (PATCH)."""
+
+    class Meta(PostInputSerializer.Meta):
+        fields = ['subject_id', 'title', 'description', 'place', 'price', 'capacity', 'starts_at', 'ends_at']
 
 
 class DirectRequestInputSerializer(PostInputSerializer):
@@ -143,12 +151,14 @@ class SessionViewSerializer(serializers.ModelSerializer):
     timeline = serializers.SerializerMethodField()
     my_attendance = serializers.SerializerMethodField()
     attendance_closes_at = serializers.SerializerMethodField()
+    my_absence_appeals = serializers.SerializerMethodField()
 
     class Meta:
         model = TutoringSession
         fields = ['id', 'post_id', 'participants', 'place_or_link', 'status', 'created_at',
                   'completed_at', 'completion', 'post', 'counterparts', 'my_role', 'i_confirmed',
-                  'my_review', 'payment_required', 'timeline', 'my_attendance', 'attendance_closes_at']
+                  'my_review', 'payment_required', 'timeline', 'my_attendance', 'attendance_closes_at',
+                  'my_absence_appeals']
 
     def _attendance(self, obj) -> list:
         """Registros de asistencia de esta tutoría (la vista los trae todos en una consulta)."""
@@ -161,6 +171,23 @@ class SessionViewSerializer(serializers.ModelSerializer):
         """Lo que dijeron de mí: True si alguien dijo que asistí, False si solo dijeron que no, None si nadie respondió."""
         about_me = [r.attended for r in self._attendance(obj) if r.attendee_id == self.context['request'].user.pk]
         return any(about_me) if about_me else None
+
+    def get_my_absence_appeals(self, obj) -> list:
+        """Marcas «no asistió» que me pusieron en esta tutoría, con su apelación (issue #93, punto 2)."""
+        me = self.context['request'].user
+        rows = []
+        for report in self._attendance(obj):
+            if report.attendee_id != me.pk or report.attended:
+                continue
+            appeal = attendance.appeal_of(report)
+            rows.append({
+                'report_id': str(report.pk),
+                'appeal_status': appeal.status if appeal else None,
+                'appeal_text': appeal.text if appeal else '',
+                'can_appeal': attendance.can_appeal(report, me),
+                'appeal_closes_at': serializers.DateTimeField().to_representation(attendance.appeal_closes_at(report)),
+            })
+        return rows
 
     def get_attendance_closes_at(self, obj):
         """Hasta cuándo se puede responder por la asistencia (HU-21). Se abre a la hora de inicio."""

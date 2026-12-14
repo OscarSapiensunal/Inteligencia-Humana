@@ -4,9 +4,9 @@
  */
 import { summarizeRatings } from '../../domain/reputation.ts';
 import { standingFrom, standingNotice, type AttendanceRecord } from '../../domain/attendance.ts';
-import type { Account, AttendanceStanding, ID, Post, PostView, PublicAccount, TutorReputation } from '@/domain/types';
-import { DomainError } from '@/domain/rules';
-import { buildSeed, type MockDb, type StoredAccount, type StoredAttendance, type StoredReview } from './seed';
+import type { Account, AttendanceStanding, ID, Post, PostView, PublicAccount, TutorReputation } from '../../domain/types.ts';
+import { DomainError } from '../../domain/rules.ts';
+import { buildSeed, type MockDb, type StoredAccount, type StoredAttendance, type StoredReview } from './seed.ts';
 
 const STORAGE_KEY = 'ih-mock-db-v1';
 const LATENCY_MS = 220;
@@ -72,7 +72,10 @@ export function createMockContext(): MockContext {
     const startsOf = new Map(db.sessions.map((s) => [s.id, db.posts.find((p) => p.id === s.postId)?.startsAt]));
     const records: AttendanceRecord[] = attendance().flatMap((r) => {
       const sessionStartsAt = startsOf.get(r.sessionId);
-      return sessionStartsAt ? [{ sessionId: r.sessionId, attendeeId: r.attendeeId, attended: r.attended, sessionStartsAt }] : [];
+      return sessionStartsAt ? [{
+        sessionId: r.sessionId, attendeeId: r.attendeeId, attended: r.attended, sessionStartsAt,
+        markedAt: r.createdAt, appealStatus: r.appeal?.status ?? null,
+      }] : [];
     });
     return standingFrom(records, accountId, new Date());
   };

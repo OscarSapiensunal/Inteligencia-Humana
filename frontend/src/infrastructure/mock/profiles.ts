@@ -1,12 +1,12 @@
 /** Perfiles públicos, tutores y datos de cuenta en el adaptador en memoria. */
-import type { ProfileRepository } from '@/domain/ports';
-import type { TutorCard } from '@/domain/types';
-import { pageOf } from '@/domain/pagination';
+import type { ProfileRepository } from '../../domain/ports.ts';
+import type { TutorCard } from '../../domain/types.ts';
+import { pageOf } from '../../domain/pagination.ts';
 import {
   DomainError, validateAccountDetails, type AccountDetailsDraft,
-} from '@/domain/rules';
-import { matchesSearch } from '@/domain/search';
-import type { StoredAccount } from './seed';
+} from '../../domain/rules.ts';
+import { matchesSearch } from '../../domain/search.ts';
+import type { StoredAccount } from './seed.ts';
 import type { MockContext } from './mockContext';
 
 export function createProfilesMock(ctx: MockContext): ProfileRepository {
@@ -58,6 +58,38 @@ export function createProfilesMock(ctx: MockContext): ProfileRepository {
       a.phone = details.phone.trim();
       save();
       return delay(withReputation(a));
+    },
+    /** Issue #93, punto 5: la misma forma de datos que el servidor (accounts/export.py), en la demo. */
+    async exportMyData(format) {
+      const meId = db.currentAccountId;
+      if (!meId) throw new DomainError('FORBIDDEN', 'Ingresa para descargar tus datos.');
+      const me = stored(meId);
+      const sessions = db.sessions.filter((x) => x.participants.some((p) => p.accountId === meId));
+      const data = {
+        exportado_el: new Date().toISOString(),
+        cuenta: { id: me.id, correo_institucional: me.institutionalEmail, nombre_completo: me.fullName, facultad: me.faculty,
+          programa: me.program, semestre: me.semester ?? null, telefono: me.phone ?? '', rol_activo: me.activeRole },
+        perfil_tutor: me.tutorProfile ? { estado_de_revision: me.tutorProfile.approvalStatus, biografia: me.tutorProfile.bio,
+          activo: me.tutorProfile.active } : null,
+        tutorias: sessions.map((x) => {
+          const post = db.posts.find((p) => p.id === x.postId)!;
+          const mine = x.participants.find((p) => p.accountId === meId)!;
+          const others = x.participants.filter((p) => p.accountId !== meId).map((p) => stored(p.accountId).fullName);
+          return { tutoria_id: x.id, titulo: post.title, precio_cop: post.price, comienza: post.startsAt,
+            termina: post.endsAt, estado: x.status, mi_rol: mine.role, contraparte: others.join(', ') };
+        }),
+        resenas_escritas: (ctx.reviews()).filter((r) => r.reviewerId === meId).map((r) => ({
+          tutoria_id: r.sessionId, calificacion: r.rating, comentario: r.comment, estado: r.status })),
+        resenas_recibidas: (ctx.reviews()).filter((r) => r.tutorId === meId).map((r) => ({
+          tutoria_id: r.sessionId, calificacion: r.rating, comentario: r.comment, estado: r.status })),
+      };
+      if (format === 'json') {
+        return Promise.resolve(new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }));
+      }
+      const rows = [`[Cuenta]`, ...Object.entries(data.cuenta).map(([k, v]) => `${k},${String(v ?? '')}`)];
+      rows.push('', '[Tutorías]', ...data.tutorias.map((t) => `${t.tutoria_id},${t.titulo},${t.estado},${t.contraparte}`));
+      rows.push('', '[Reseñas escritas]', ...data.resenas_escritas.map((r) => `${r.tutoria_id},${r.calificacion},${r.estado}`));
+      return Promise.resolve(new Blob(['\ufeff' + rows.join('\r\n')], { type: 'text/csv' }));
     },
     async setActiveRole(accountId, role) {
       const a = stored(accountId);

@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { absenceStarts, attendanceWindow, standingFrom, standingNotice, type AttendanceRecord } from './attendance.ts';
+import {
+  absenceStarts, appealClosesAt, appealTextError, attendanceWindow, canAppeal, countsAsAbsence, standingFrom,
+  standingNotice, type AttendanceRecord,
+} from './attendance.ts';
 
 const NOW = new Date('2026-12-14T15:00:00Z');
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000).toISOString();
@@ -42,4 +45,59 @@ test('dos inasistencias no bloquean, pero se avisa', () => {
   assert.equal(s.blockedUntil, null);
   assert.equal(standingNotice(s, (x) => x)?.tone, 'info');
   assert.equal(standingNotice(standingFrom([], 'me', NOW), (x) => x), null);
+});
+
+// --- Issue #93, punto 2: apelación de una marca «no asistió» ---
+
+test('una marca en revisión o retirada no cuenta como ausencia; mantenida sí', () => {
+  const pending = { ...absent('p', 1), appealStatus: 'PENDING' as const };
+  const revoked = { ...absent('r', 1), appealStatus: 'REVOKED' as const };
+  const upheld = { ...absent('u', 1), appealStatus: 'UPHELD' as const };
+  assert.equal(absenceStarts([pending], 'me', new Date(0)).length, 0);
+  assert.equal(absenceStarts([revoked], 'me', new Date(0)).length, 0);
+  assert.equal(absenceStarts([upheld], 'me', new Date(0)).length, 1);
+  assert.equal(countsAsAbsence({ appealStatus: null }), true);
+});
+
+test('con una apelación pendiente, las tres inasistencias bajan a dos y no hay bloqueo', () => {
+  const records = [absent('a', 1), absent('b', 2), { ...absent('c', 3), appealStatus: 'PENDING' as const }];
+  const s = standingFrom(records, 'me', NOW);
+  assert.equal(s.absences, 2);
+  assert.equal(s.blockedUntil, null);
+});
+
+test('con la apelación mantenida cuentan las tres y hay bloqueo', () => {
+  const records = [absent('a', 1), absent('b', 2), { ...absent('c', 3), appealStatus: 'UPHELD' as const }];
+  const s = standingFrom(records, 'me', NOW);
+  assert.equal(s.absences, 3);
+  assert.notEqual(s.blockedUntil, null);
+});
+
+test('con la apelación retirada no cuentan y no hay bloqueo', () => {
+  const records = [absent('a', 1), absent('b', 2), { ...absent('c', 3), appealStatus: 'REVOKED' as const }];
+  assert.equal(standingFrom(records, 'me', NOW).absences, 2);
+  assert.equal(standingFrom(records, 'me', NOW).blockedUntil, null);
+});
+
+test('otra persona que sí la vio anula la marca, apelada o no', () => {
+  const records = [{ ...absent('s1', 1), appealStatus: 'UPHELD' as const }, { ...absent('s1', 1), attended: true }];
+  assert.deepEqual(absenceStarts(records, 'me', new Date(0)), []);
+});
+
+test('la apelación es posible una vez, dentro de 7 días desde la marca', () => {
+  const markedAt = daysAgo(6);
+  assert.equal(canAppeal({ attended: false, markedAt }, NOW), true);
+  assert.equal(canAppeal({ attended: false, markedAt: daysAgo(8) }, NOW), false);
+  assert.equal(canAppeal({ attended: false, markedAt, appealStatus: 'PENDING' }, NOW), false);
+  assert.equal(canAppeal({ attended: false, markedAt, appealStatus: 'UPHELD' }, NOW), false);
+  assert.equal(canAppeal({ attended: true, markedAt }, NOW), false);
+  assert.equal(appealClosesAt(markedAt), new Date(Date.parse(markedAt) + 7 * 86_400_000).toISOString());
+});
+
+test('el texto de la apelación va de 10 a 300 caracteres sin contar espacios de los extremos', () => {
+  assert.notEqual(appealTextError('corto'), null);
+  assert.notEqual(appealTextError('         corto       '), null);
+  assert.equal(appealTextError('    Sí estuve en la clase    '), null);
+  assert.notEqual(appealTextError('x'.repeat(301)), null);
+  assert.equal(appealTextError('x'.repeat(300)), null);
 });

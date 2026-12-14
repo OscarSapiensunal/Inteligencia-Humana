@@ -24,6 +24,7 @@ from accounts import audit
 from accounts.models import Account, AdminAuditLog
 from config.errors import DomainError
 from tutoring import services as tutoring_services
+from tutoring import signals
 from tutoring.models import Post, PostResponse, SessionParticipant, TutoringSession
 
 from . import wompi
@@ -246,6 +247,11 @@ def apply_transaction_event(transaction_data: dict) -> Payment | None:
     if new == P.VOIDED and payment.refund_status != R.REFUNDED:
         payment.refund_status, payment.refunded_at = R.REFUNDED, timezone.now()  # Wompi anuló el cobro
     payment.save()
+    if new == P.APPROVED and payment.session_id is None and payment.refund_status == R.PENDING and payment.post_id:
+        # Issue #93, punto 4: el pago llegó cuando ya no se podía confirmar el cupo (cerró la inscripción, la clase
+        # empezó o se canceló). Quien pagó lo sabe y el administrador lo devuelve a mano.
+        signals.paid_seat_refund_pending.send(sender=Payment, payment_id=payment.pk, account_id=payment.payer_id,
+                                              post_id=payment.post_id)
     return payment
 
 

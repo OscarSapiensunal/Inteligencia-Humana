@@ -83,7 +83,13 @@ function AccountRow({ account: a, isMe, onDone }: { account: AdminAccount; isMe:
   const apply = async (active: boolean) => {
     const r = await change.run(a.id, active);
     setConfirming(false);
-    if (r.ok) onDone(`${a.fullName} quedó ${active ? 'activada' : 'desactivada'}.`);
+    if (!r.ok) return;
+    // Issue #93, punto 1: al desactivar, sus tutorías futuras se cancelan y sus pagos quedan en Reembolsos.
+    const cancelled = r.value.cancelledSessions ?? 0;
+    const extra = active || !cancelled
+      ? ''
+      : ` Se cancelaron ${cancelled} ${cancelled === 1 ? 'tutoría futura' : 'tutorías futuras'}: sus pagos quedaron en Reembolsos.`;
+    onDone(`${a.fullName} quedó ${active ? 'activada' : 'desactivada'}.${extra}`);
   };
 
   return (
@@ -98,7 +104,10 @@ function AccountRow({ account: a, isMe, onDone }: { account: AdminAccount; isMe:
             aria-label={`Activar a ${a.fullName}`}>Activar</Button>
         ) : confirming ? (
           <div className={s.row}>
-            <span className={s.muted}>¿Desactivar a {a.fullName}? No podrá entrar hasta que la reactives.</span>
+            <span className={s.muted}>
+              ¿Desactivar a {a.fullName}? No podrá entrar hasta que la reactives. Sus tutorías futuras se cancelan, las
+              otras personas reciben aviso y los pagos quedan por devolver en Reembolsos.
+            </span>
             <Button tone="danger" size="small" disabled={change.pending} onClick={() => apply(false)}>Sí, desactivar</Button>
             <Button tone="ghost" size="small" onClick={() => setConfirming(false)}>No</Button>
           </div>
